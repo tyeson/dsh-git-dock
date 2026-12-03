@@ -111,10 +111,11 @@ switching and creating branches.
   actions stay exactly as before.
 - **Commit-message history (A6)** — the message box remembers recent subjects
   (`history`, newest first, merge commits removed, deduplicated). With the caret
-  at the very start, `↑` opens a list that previews entries live in the textarea;
-  `↑`/`↓` move, `Enter` confirms, `Esc` restores whatever was typed before, and
-  clicking a row applies it. The list refreshes whenever the repository state
-  reloads, so a fresh commit shows up immediately.
+  at the very start, `↑` replaces the box content in place with the newest subject
+  (no dropdown list); `↑` steps to older entries and `↓` back to newer ones,
+  `Enter` keeps the current text, and `Esc` restores exactly what was typed
+  before. The box stays focused with the caret at the end during browsing, and
+  the list refreshes whenever the repository state reloads.
 - **History and advanced Git (A4)** — a fourth tab lists commits (path-filtered
   history supported) with author, date and subject; selecting a commit shows its
   changed files and, per file, the `git show` diff. A compare mode reports

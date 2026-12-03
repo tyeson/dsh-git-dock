@@ -150,8 +150,6 @@ window.__ModuleLoader__.load({
         'panel.tracking': '将创建本地跟踪分支',
         'panel.createFrom': '以此新建分支',
         'commit.messagePlaceholder': '提交信息（Ctrl+Enter 提交）',
-        'commit.historyHint': '↑↓ 浏览历史 · Enter 确认 · Esc 取消',
-        'commit.historyEmpty': '没有可用的历史提交信息',
         'commit.submit': '提交',
         'commit.amend': '修订',
         'commit.busy': '提交中…',
@@ -513,8 +511,6 @@ window.__ModuleLoader__.load({
         'panel.tracking': 'Creates a local tracking branch',
         'panel.createFrom': 'Create branch from this',
         'commit.messagePlaceholder': 'Commit message (Ctrl+Enter to commit)',
-        'commit.historyHint': '↑↓ browse history · Enter confirm · Esc cancel',
-        'commit.historyEmpty': 'No past commit messages available',
         'commit.submit': 'Commit',
         'commit.amend': 'Amend',
         'commit.busy': 'Committing…',
@@ -1661,12 +1657,6 @@ window.__ModuleLoader__.load({
         '.gct-message{width:100%;box-sizing:border-box;min-height:44px;max-height:120px;resize:vertical;padding:6px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;outline:none}',
         '.gct-message:focus{border-color:var(--dsw-alias-brand-primary)}',
         '.gct-commit-row{display:flex;align-items:center;gap:8px}',
-        '.gct-history{display:flex;flex-direction:column;max-height:180px;overflow:auto;margin-top:4px;border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-layer-1)}',
-        '.gct-history-hint{padding:6px 8px 4px;border-bottom:1px solid var(--dsw-alias-border-l1)}',
-        '.gct-history-row{padding:6px 8px;cursor:pointer;font-size:12px;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-        '.gct-history-row:hover{background:var(--dsw-alias-interactive-bg-hover)}',
-        '.gct-history-row[data-active="true"]{background:color-mix(in srgb, var(--dsw-alias-link) 14%, transparent);color:var(--dsw-alias-link)}',
-        '.gct-history-text{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
         '.gct-amend{display:inline-flex;align-items:center;gap:4px;color:var(--dsw-alias-label-secondary);font-size:12px;cursor:pointer}',
         '.gct-check{margin:0;flex:none;accent-color:var(--dsw-alias-brand-primary)}',
         '.gct-remote{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--dsw-alias-border-l1)}',
@@ -2894,6 +2884,7 @@ window.__ModuleLoader__.load({
       const [message, setMessage] = React.useState('')
       const [messageHistory, setMessageHistory] = React.useState([])
       const [historyMenu, setHistoryMenu] = React.useState(null)
+      const messageRef = React.useRef(null)
       const [amend, setAmend] = React.useState(false)
       const [commitBusy, setCommitBusy] = React.useState(false)
       const [aiBusy, setAiBusy] = React.useState(false)
@@ -3691,29 +3682,48 @@ window.__ModuleLoader__.load({
         setModelSubmenu(null)
       }
 
-      /** Open the commit-message history browser, previewing the newest entry. */
+      /** Enter history browsing: the newest subject replaces the box content. */
       const openMessageHistory = () => {
         if (messageHistory.length === 0) return
         setHistoryMenu({ index: 0, draft: message })
         setMessage(messageHistory[0])
       }
 
-      /** Move inside the history list; keeps the textarea as the live preview. */
+      /**
+       * Step through history in place. `delta` is +1 for older entries and −1 for
+       * newer ones; stepping past the newest restores the original draft.
+       */
       const moveMessageHistory = (delta) => {
         if (historyMenu === null) return
-        const next = Math.max(0, Math.min(historyMenu.index + delta, messageHistory.length - 1))
-        if (next === historyMenu.index) return
+        const next = historyMenu.index + delta
+        if (next < 0) {
+          const draft = historyMenu.draft
+          setHistoryMenu(null)
+          setMessage(draft)
+          return
+        }
+        if (next >= messageHistory.length) return
         setHistoryMenu({ index: next, draft: historyMenu.draft })
         setMessage(messageHistory[next])
       }
 
-      /** Confirm the previewed entry; Esc restores what the user had typed. */
+      /** Leave browsing: `restoreDraft` puts back what the user had typed. */
       const closeMessageHistory = (restoreDraft) => {
         if (historyMenu === null) return
         const draft = historyMenu.draft
         setHistoryMenu(null)
         if (restoreDraft === true) setMessage(draft)
       }
+
+      // Keep focus in the box and put the caret at the end while browsing.
+      React.useEffect(() => {
+        if (historyMenu === null) return
+        const node = messageRef.current
+        if (node === null) return
+        node.focus()
+        const end = node.value.length
+        node.setSelectionRange(end, end)
+      }, [historyMenu === null ? null : historyMenu.index])
 
       const draftMessage = async () => {
         if (aiBusy) return
@@ -4719,9 +4729,13 @@ window.__ModuleLoader__.load({
             value: message,
             placeholder: t('commit.messagePlaceholder'),
             'aria-label': t('commit.messagePlaceholder'),
+            ref: messageRef,
             onChange: (event) => {
               if (historyMenu !== null) setHistoryMenu(null)
               setMessage(event.target.value)
+            },
+            onBlur: () => {
+              if (historyMenu !== null) setHistoryMenu(null)
             },
             onKeyDown: (event) => {
               if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
@@ -4732,10 +4746,10 @@ window.__ModuleLoader__.load({
               if (historyMenu !== null) {
                 if (event.key === 'ArrowUp') {
                   event.preventDefault()
-                  moveMessageHistory(-1)
+                  moveMessageHistory(1)
                 } else if (event.key === 'ArrowDown') {
                   event.preventDefault()
-                  moveMessageHistory(1)
+                  moveMessageHistory(-1)
                 } else if (event.key === 'Enter') {
                   event.preventDefault()
                   closeMessageHistory(false)
@@ -4756,24 +4770,6 @@ window.__ModuleLoader__.load({
               }
             },
           }),
-          historyMenu === null ? null : h('div', { className: 'gct-history', role: 'listbox' },
-            h('div', { className: 'gdt-summary gct-history-hint' }, t('commit.historyHint')),
-            messageHistory.length === 0
-              ? h('div', { className: 'gdt-note' }, t('commit.historyEmpty'))
-              : messageHistory.map((subject, index) => h('div', {
-                key: `${index}-${subject}`,
-                className: 'gct-history-row',
-                role: 'option',
-                'aria-selected': index === historyMenu.index ? 'true' : 'false',
-                'data-active': index === historyMenu.index ? 'true' : 'false',
-                title: subject,
-                onMouseDown: (event) => {
-                  event.preventDefault()
-                  setHistoryMenu({ index, draft: historyMenu.draft })
-                  setMessage(subject)
-                },
-                onDoubleClick: () => closeMessageHistory(false),
-              }, h('span', { className: 'gct-history-text' }, subject)))),
           h('div', { className: 'gct-commit-row' },
             h('button', {
               type: 'button',
