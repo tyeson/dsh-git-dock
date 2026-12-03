@@ -1938,7 +1938,18 @@ async function notifyAgentResolveConflicts(ctx, body, signal) {
     '3. 不要执行 git commit、git merge --abort、git push，也不要改动无关文件；',
     '4. 全部标记完成后，简短汇报每个文件是如何处理的。',
   ].join('\n')
-  await agent.followup({ content: [{ type: 'text', text: prompt }], source: { kind: 'user' } })
+  // `followup` takes the message itself, not a bare prompt body: a persisted
+  // `user/message` event must carry an identified message (`id` + `role`), the
+  // same shape `createUserMessage` from dsh-llm builds. Sending only
+  // `{ content, source }` writes an event that fails session-log validation on
+  // the next load, which surfaces as "history failed to load: ... lacks an
+  // identified message".
+  await agent.followup({
+    id: randomUUID(),
+    role: 'user',
+    content: [{ type: 'text', text: prompt }],
+    source: { kind: 'user' },
+  })
   return { notified: true, conflicts, remaining, branch: state.branch ?? null }
 }
 

@@ -150,6 +150,8 @@ window.__ModuleLoader__.load({
         'panel.tracking': '将创建本地跟踪分支',
         'panel.createFrom': '以此新建分支',
         'commit.messagePlaceholder': '提交信息（Ctrl+Enter 提交）',
+        'commit.historyHint': '↑↓ 浏览历史 · Enter 确认 · Esc 取消',
+        'commit.historyEmpty': '没有可用的历史提交信息',
         'commit.submit': '提交',
         'commit.amend': '修订',
         'commit.busy': '提交中…',
@@ -332,8 +334,7 @@ window.__ModuleLoader__.load({
         'conflict.binary': '二进制文件，无法展示内容',
         'conflict.markers': '仍有 {n} 个冲突标记',
         'conflict.saving': '保存中…',
-        'ai.title': 'AI 辅助解决',
-        'ai.hint': '把当前选中的冲突文件直接发送到会话，模型会自动开始处理',
+        'ai.title': 'AI 辅助解决',        'ai.hint': '把当前选中的冲突文件直接发送到会话，模型会自动开始处理',
         'ai.sending': '发送中…',
         'ai.sent': '已发送 {target} 到会话，模型开始处理',
         'ai.run': '生成合并建议',
@@ -512,6 +513,8 @@ window.__ModuleLoader__.load({
         'panel.tracking': 'Creates a local tracking branch',
         'panel.createFrom': 'Create branch from this',
         'commit.messagePlaceholder': 'Commit message (Ctrl+Enter to commit)',
+        'commit.historyHint': '↑↓ browse history · Enter confirm · Esc cancel',
+        'commit.historyEmpty': 'No past commit messages available',
         'commit.submit': 'Commit',
         'commit.amend': 'Amend',
         'commit.busy': 'Committing…',
@@ -1658,6 +1661,12 @@ window.__ModuleLoader__.load({
         '.gct-message{width:100%;box-sizing:border-box;min-height:44px;max-height:120px;resize:vertical;padding:6px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;outline:none}',
         '.gct-message:focus{border-color:var(--dsw-alias-brand-primary)}',
         '.gct-commit-row{display:flex;align-items:center;gap:8px}',
+        '.gct-history{display:flex;flex-direction:column;max-height:180px;overflow:auto;margin-top:4px;border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-layer-1)}',
+        '.gct-history-hint{padding:6px 8px 4px;border-bottom:1px solid var(--dsw-alias-border-l1)}',
+        '.gct-history-row{padding:6px 8px;cursor:pointer;font-size:12px;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+        '.gct-history-row:hover{background:var(--dsw-alias-interactive-bg-hover)}',
+        '.gct-history-row[data-active="true"]{background:color-mix(in srgb, var(--dsw-alias-link) 14%, transparent);color:var(--dsw-alias-link)}',
+        '.gct-history-text{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
         '.gct-amend{display:inline-flex;align-items:center;gap:4px;color:var(--dsw-alias-label-secondary);font-size:12px;cursor:pointer}',
         '.gct-check{margin:0;flex:none;accent-color:var(--dsw-alias-brand-primary)}',
         '.gct-remote{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--dsw-alias-border-l1)}',
@@ -2883,6 +2892,8 @@ window.__ModuleLoader__.load({
       const [view, setView] = React.useState('unified')
       const [wrap, setWrap] = React.useState(false)
       const [message, setMessage] = React.useState('')
+      const [messageHistory, setMessageHistory] = React.useState([])
+      const [historyMenu, setHistoryMenu] = React.useState(null)
       const [amend, setAmend] = React.useState(false)
       const [commitBusy, setCommitBusy] = React.useState(false)
       const [aiBusy, setAiBusy] = React.useState(false)
@@ -2947,8 +2958,7 @@ window.__ModuleLoader__.load({
         }
       }, [sessionId, labelRouteKey])
 
-      /** Re-read the model catalogue (used by the menu's retry action). */
-      const reloadModelOptions = async () => {
+      /** Re-read the model catalogue (used by the menu's retry action). */      const reloadModelOptions = async () => {
         try {
           const value = await callApi('modelOptions', { sessionId })
           setModelOptions(value)
@@ -2995,6 +3005,34 @@ window.__ModuleLoader__.load({
       const [patchSel, setPatchSel] = React.useState({})
       const [patchBusy, setPatchBusy] = React.useState(false)
       const [reloadTick, setReloadTick] = React.useState(0)
+
+      // Load recent commit subjects so the message box can browse them.
+      React.useEffect(() => {
+        if (sessionId === undefined) return undefined
+        let cancelled = false
+        void (async () => {
+          try {
+            const value = await callApi('history', { sessionId, limit: 60 })
+            if (cancelled) return
+            const seen = new Set()
+            const subjects = []
+            for (const commit of value.commits ?? []) {
+              const subject = typeof commit.subject === 'string' ? commit.subject.trim() : ''
+              if (subject === '' || /^Merge\b/i.test(subject) || seen.has(subject)) continue
+              seen.add(subject)
+              subjects.push(subject)
+              if (subjects.length >= 30) break
+            }
+            setMessageHistory(subjects)
+          } catch {
+            if (!cancelled) setMessageHistory([])
+          }
+        })()
+        return () => {
+          cancelled = true
+        }
+      }, [sessionId, reloadTick])
+
       const diffMetaRef = React.useRef({ indexTree: '', worktreeHash: null })
       const popupRef = React.useRef(null)
       React.useEffect(() => {
@@ -3553,6 +3591,7 @@ window.__ModuleLoader__.load({
           setMessage('')
           setAmend(false)
           setDraftSummary(null)
+          setHistoryMenu(null)
           setNotice(t(amendFlag ? 'commit.amended' : 'commit.done', { sha: value.commit.sha }))
           void loadChanges()
           notifyRepoChanged(sessionId)
@@ -3650,6 +3689,30 @@ window.__ModuleLoader__.load({
         }
         setModelMenu(null)
         setModelSubmenu(null)
+      }
+
+      /** Open the commit-message history browser, previewing the newest entry. */
+      const openMessageHistory = () => {
+        if (messageHistory.length === 0) return
+        setHistoryMenu({ index: 0, draft: message })
+        setMessage(messageHistory[0])
+      }
+
+      /** Move inside the history list; keeps the textarea as the live preview. */
+      const moveMessageHistory = (delta) => {
+        if (historyMenu === null) return
+        const next = Math.max(0, Math.min(historyMenu.index + delta, messageHistory.length - 1))
+        if (next === historyMenu.index) return
+        setHistoryMenu({ index: next, draft: historyMenu.draft })
+        setMessage(messageHistory[next])
+      }
+
+      /** Confirm the previewed entry; Esc restores what the user had typed. */
+      const closeMessageHistory = (restoreDraft) => {
+        if (historyMenu === null) return
+        const draft = historyMenu.draft
+        setHistoryMenu(null)
+        if (restoreDraft === true) setMessage(draft)
       }
 
       const draftMessage = async () => {
@@ -4656,14 +4719,61 @@ window.__ModuleLoader__.load({
             value: message,
             placeholder: t('commit.messagePlaceholder'),
             'aria-label': t('commit.messagePlaceholder'),
-            onChange: (event) => setMessage(event.target.value),
+            onChange: (event) => {
+              if (historyMenu !== null) setHistoryMenu(null)
+              setMessage(event.target.value)
+            },
             onKeyDown: (event) => {
               if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
                 event.preventDefault()
                 void commitNow(amend)
+                return
+              }
+              if (historyMenu !== null) {
+                if (event.key === 'ArrowUp') {
+                  event.preventDefault()
+                  moveMessageHistory(-1)
+                } else if (event.key === 'ArrowDown') {
+                  event.preventDefault()
+                  moveMessageHistory(1)
+                } else if (event.key === 'Enter') {
+                  event.preventDefault()
+                  closeMessageHistory(false)
+                } else if (event.key === 'Escape') {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  closeMessageHistory(true)
+                }
+                return
+              }
+              // Opening on ArrowUp only when the caret sits at the very start
+              // keeps normal multi-line editing intact.
+              if (event.key === 'ArrowUp'
+                && event.currentTarget.selectionStart === 0
+                && event.currentTarget.selectionEnd === 0) {
+                event.preventDefault()
+                openMessageHistory()
               }
             },
           }),
+          historyMenu === null ? null : h('div', { className: 'gct-history', role: 'listbox' },
+            h('div', { className: 'gdt-summary gct-history-hint' }, t('commit.historyHint')),
+            messageHistory.length === 0
+              ? h('div', { className: 'gdt-note' }, t('commit.historyEmpty'))
+              : messageHistory.map((subject, index) => h('div', {
+                key: `${index}-${subject}`,
+                className: 'gct-history-row',
+                role: 'option',
+                'aria-selected': index === historyMenu.index ? 'true' : 'false',
+                'data-active': index === historyMenu.index ? 'true' : 'false',
+                title: subject,
+                onMouseDown: (event) => {
+                  event.preventDefault()
+                  setHistoryMenu({ index, draft: historyMenu.draft })
+                  setMessage(subject)
+                },
+                onDoubleClick: () => closeMessageHistory(false),
+              }, h('span', { className: 'gct-history-text' }, subject)))),
           h('div', { className: 'gct-commit-row' },
             h('button', {
               type: 'button',
