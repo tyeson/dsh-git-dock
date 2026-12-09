@@ -1671,6 +1671,8 @@ window.__ModuleLoader__.load({
         '.gct-config-row{display:flex;align-items:center;gap:8px}',
         '.gct-config-label{color:var(--dsw-alias-label-secondary);font-size:12px;min-width:120px;flex:none}',
         '.gct-merge{padding:8px 10px;border-bottom:1px solid var(--dsw-alias-border-l1);display:flex;flex-direction:column;gap:6px}',
+        '.gct-conflict-list{max-height:min(46vh,360px);overflow-y:auto;overscroll-behavior:contain;padding-right:4px;margin-right:-2px;border-radius:var(--dsw-radius-sm,6px)}',
+        '.gct-conflict-list:focus-visible{outline:2px solid var(--dsw-alias-link);outline-offset:1px}',
         '.gct-merge-list{max-height:240px;overflow:auto;display:flex;flex-direction:column}',
         '.gdt-patch-bar{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--dsw-alias-border-l1);background:color-mix(in srgb, var(--dsw-alias-link) 8%, transparent)}',
         '.gdt-line[data-selected="true"]{background:color-mix(in srgb, var(--dsw-alias-link) 18%, transparent)}',
@@ -4947,7 +4949,7 @@ window.__ModuleLoader__.load({
         hasConflicts
           ? ((conflictInfo ?? visibleConflicts).length === 0
             ? h('div', { className: 'gdt-note' }, t('panel.empty'))
-            : h('div', null, (conflictInfo ?? visibleConflicts).map((item) => conflictRow(item))))
+            : h('div', { className: 'gct-conflict-list' }, (conflictInfo ?? visibleConflicts).map((item) => conflictRow(item))))
           : null,
         abortConfirm && mergeInProgress
           ? h('div', { className: 'gdt-note' },
