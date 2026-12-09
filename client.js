@@ -1351,6 +1351,7 @@ window.__ModuleLoader__.load({
           confirmBranch: null,
           tagConfirm: null,
         })
+        closePanel()
         notifyRepoChanged(sessionId)
         void loadBranches(sessionId)
       } catch (error) {
@@ -1385,6 +1386,7 @@ window.__ModuleLoader__.load({
           confirmed: repo.running === true,
         })
         setState({ repo: value.repo, repoSessionId: sessionId, pending: null, pendingBranch: null, confirmBranch: null })
+        closePanel()
         notifyRepoChanged(sessionId)
         void loadBranches(sessionId)
       } catch (error) {
@@ -3103,6 +3105,53 @@ window.__ModuleLoader__.load({
       const [tagList, setTagList] = React.useState(null)
       const [actionBusy, setActionBusy] = React.useState(null)
       const [historyFileDiff, setHistoryFileDiff] = React.useState(null)
+
+      /** Load the commit list of the current branch (optionally filtered by path). */
+      const loadHistory = async (pathArg) => {
+        if (sessionId === undefined) return
+        try {
+          const value = await callApi('history', {
+            sessionId,
+            limit: 50,
+            ...(pathArg === null || pathArg === undefined ? {} : { path: pathArg }),
+          })
+          setHistoryRows(Array.isArray(value.commits) ? value.commits : [])
+          setHistoryTotal(typeof value.total === 'number' ? value.total : 0)
+        } catch (thrown) {
+          setHistoryRows([])
+          setHistoryTotal(0)
+          setActionError({ code: thrown.code, message: thrown.message })
+        }
+      }
+
+      // Refresh whenever the tab is opened, the path filter changes, or another
+      // action (branch switch, commit, pull…) reports a repository change.
+      React.useEffect(() => {
+        if (sessionId === undefined || scope !== 'history') return undefined
+        void loadHistory(historyPath)
+        return undefined
+      }, [sessionId, scope, historyPath, reloadTick])
+
+      // Load one commit's metadata and files for the detail pane.
+      React.useEffect(() => {
+        if (sessionId === undefined || detailCommit === null) {
+          setDetailValue(null)
+          return undefined
+        }
+        let cancelled = false
+        void (async () => {
+          try {
+            const value = await callApi('commitDetail', { sessionId, commit: detailCommit })
+            if (!cancelled) setDetailValue(value)
+          } catch {
+            if (!cancelled) setDetailValue(null)
+          }
+        })()
+        return () => {
+          cancelled = true
+        }
+      }, [sessionId, detailCommit, reloadTick])
+
       // ── A5: one-click conflict handoff to the conversation ──────────────
       const [aiConflictBusy, setAiConflictBusy] = React.useState(false)
 
