@@ -332,7 +332,8 @@ window.__ModuleLoader__.load({
         'conflict.binary': '二进制文件，无法展示内容',
         'conflict.markers': '仍有 {n} 个冲突标记',
         'conflict.saving': '保存中…',
-        'ai.title': 'AI 辅助解决',        'ai.hint': '把当前选中的冲突文件直接发送到会话，模型会自动开始处理',
+        'ai.title': 'AI 辅助解决',
+        'ai.hint': '把当前选中的冲突文件直接发送到会话，模型会自动开始处理',
         'ai.sending': '发送中…',
         'ai.sent': '已发送 {target} 到会话，模型开始处理',
         'ai.run': '生成合并建议',
@@ -1661,7 +1662,7 @@ window.__ModuleLoader__.load({
         '.gct-commit-row{display:flex;align-items:center;gap:8px}',
         '.gct-amend{display:inline-flex;align-items:center;gap:4px;color:var(--dsw-alias-label-secondary);font-size:12px;cursor:pointer}',
         '.gct-check{margin:0;flex:none;accent-color:var(--dsw-alias-brand-primary)}',
-        '.gct-remote{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--dsw-alias-border-l1)}',
+        '.gct-remote{display:flex;align-items:center;gap:6px;flex-wrap:wrap;row-gap:4px;padding:6px 10px;border-bottom:1px solid var(--dsw-alias-border-l1)}',
         '.gdt-branch-btn{font-weight:600;color:var(--dsw-alias-label-primary);max-width:260px}',
         '.gdt-branch-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px}',
         '.gct-file-head{display:flex;align-items:center;gap:6px;padding:2px 4px 4px}',
@@ -2973,7 +2974,6 @@ window.__ModuleLoader__.load({
       const [discardTarget, setDiscardTarget] = React.useState(null)
       const [mergeBusy, setMergeBusy] = React.useState(null)
       const [mergeError, setMergeError] = React.useState(null)
-      const [assistBusy, setAssistBusy] = React.useState(false)
       const [syncPhase, setSyncPhase] = React.useState(null)
       const [syncReport, setSyncReport] = React.useState(null)
       const [syncDismissed, setSyncDismissed] = React.useState(false)
@@ -3553,23 +3553,6 @@ window.__ModuleLoader__.load({
           setMergeError({ code: thrown.code, message: thrown.message })
         } finally {
           setMergeBusy(null)
-        }
-      }
-
-      /** Ask the live model to resolve and stage every open conflict. */
-      const notifyConflictSolve = async () => {
-        if (assistBusy) return
-        setAssistBusy(true)
-        setMergeError(null)
-        setActionError(null)
-        try {
-          const value = await callApi('merge.assist', { sessionId })
-          reload()
-          setNotice(t('merge.assisted', { n: value.conflicts.length }))
-        } catch (thrown) {
-          setMergeError({ code: thrown.code, message: thrown.message })
-        } finally {
-          setAssistBusy(false)
         }
       }
 
@@ -4887,22 +4870,40 @@ window.__ModuleLoader__.load({
       const remoteBar = worktreeScope ? h('div', { className: 'gct-remote' },
         branchButton,
         h('span', { className: 'gdt-spacer' }),
-        h('button', {
-          type: 'button',
-          className: 'gdt-btn',
-          'data-dsh-git-dock-merge': '1',
-          'data-active': hasConflicts ? 'true' : 'false',
-          disabled: remoteBusy !== null || assistBusy || (mergeInProgress && !hasConflicts),
-          onClick: (event) => {
-            if (mergeInProgress) {
-              void notifyConflictSolve()
-              return
-            }
-            openMergePicker(sessionId, event.currentTarget, repoInfo)
-          },
-        }, mergeInProgress
-          ? (assistBusy ? t('merge.assisting') : (hasConflicts ? t('merge.resolveAction') : t('merge.conflictsResolved')))
-          : t('merge.button')),
+        hasConflicts
+          ? h('button', {
+            type: 'button',
+            className: 'gdt-btn gdt-ai-btn',
+            title: t('ai.hint'),
+            disabled: remoteBusy !== null || aiConflictBusy,
+            onClick: () => void sendConflictsToAgent(),
+          }, aiConflictBusy ? t('ai.sending') : t('ai.title'))
+          : null,
+        hasConflicts
+          ? h('button', {
+            type: 'button',
+            className: 'gdt-btn',
+            disabled: remoteBusy !== null,
+            onClick: () => void copyConflictList(conflictPaths),
+          }, t('sync.copyConflicts'))
+          : null,
+        mergeInProgress
+          ? h('button', {
+            type: 'button',
+            className: 'gdt-btn',
+            disabled: mergeBusy !== null,
+            onClick: () => setAbortConfirm(true),
+          }, mergeBusy === 'abort' ? t('merge.aborting') : t('merge.abort'))
+          : null,
+        mergeInProgress
+          ? h('button', {
+            type: 'button',
+            className: 'gdt-btn',
+            disabled: mergeBusy !== null || conflictPaths.length > 0,
+            title: conflictPaths.length > 0 ? t('merge.openTitle', { n: conflictPaths.length }) : t('merge.complete'),
+            onClick: () => void completeMergeNow(),
+          }, mergeBusy === 'complete' ? t('merge.completing') : t('merge.complete'))
+          : null,
         h('button', {
           type: 'button',
           className: 'gdt-btn',
@@ -4966,33 +4967,7 @@ window.__ModuleLoader__.load({
               },
             }, t('merge.abortYes')))
           : null,
-        mergeError === null ? null : h('div', { className: 'gdt-error', role: 'alert' }, errorText(mergeError)),
-        h('div', { className: 'gct-actions' },
-          h('button', {
-            type: 'button',
-            className: 'gdt-btn gdt-ai-btn',
-            title: t('ai.hint'),
-            disabled: aiConflictBusy || conflictPaths.length === 0,
-            onClick: () => void sendConflictsToAgent(),
-          }, aiConflictBusy ? t('ai.sending') : t('ai.title')),
-          h('button', {
-            type: 'button',
-            className: 'gdt-btn',
-            disabled: conflictPaths.length === 0,
-            onClick: () => void copyConflictList(conflictPaths),
-          }, t('sync.copyConflicts')),
-          mergeInProgress
-            ? h('button', {
-              type: 'button',
-              className: 'gdt-btn',
-              disabled: mergeBusy !== null,
-              onClick: () => setAbortConfirm(true),
-            }, t('merge.abort'))
-            : null,
-          mergeInProgress
-            ? h('button', { type: 'button', className: 'gdt-btn', disabled: mergeBusy !== null || conflictPaths.length > 0, onClick: () => void completeMergeNow() },
-              mergeBusy === 'complete' ? t('merge.completing') : t('merge.complete'))
-            : null))
+        mergeError === null ? null : h('div', { className: 'gdt-error', role: 'alert' }, errorText(mergeError)))
 
       const syncPullStatus = syncReport === null || syncReport.pull === undefined ? null : syncReport.pull.status
       const syncPushStatus = syncReport === null || syncReport.push === undefined ? null : syncReport.push.status
@@ -5277,6 +5252,17 @@ window.__ModuleLoader__.load({
         : repoMenu.mode === 'advanced'
           ? h('div', { className: 'gdt-popup-body' },
             h('div', { className: 'gdt-popup-title' }, t('advanced.title')),
+            h('div', { className: 'gct-actions' },
+              h('button', {
+                type: 'button',
+                className: 'gdt-btn',
+                disabled: mergeInProgress || remoteBusy !== null,
+                title: mergeInProgress ? t('err.merge-open') : t('merge.button'),
+                onClick: (event) => {
+                  setRepoMenu(null)
+                  openMergePicker(sessionId, event.currentTarget, repoInfo)
+                },
+              }, t('merge.button'))),
             h('div', { className: 'gdt-popup-sep' }),
             h('div', { className: 'gct-config-title' }, t('advanced.stash')),
             h('div', { className: 'gct-actions' },
