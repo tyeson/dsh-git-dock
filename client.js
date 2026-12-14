@@ -5733,6 +5733,67 @@ window.__ModuleLoader__.load({
 
     // ── Plugin entry ──────────────────────────────────────────────────────
 
+    /** Whether the right-sidebar tab type has been registered for this plugin. */
+    let changesTabTypeRegistered = false
+
+    /**
+     * Register the right-sidebar tab type once.
+     *
+     * The registry may be reachable as a declared injection (`ctx.sidebarRightTabs`)
+     * or only through `ctx.get`, and it may mount after this plugin applies, so the
+     * caller retries through several paths instead of giving up on one read.
+     *
+     * @param {object} host - the plugin context (or an injected child context).
+     * @returns {boolean} whether the type is registered.
+     */
+    function registerChangesTabType(host) {
+      if (changesTabTypeRegistered) return true
+      const read = () => {
+        try {
+          if (typeof host.get === 'function') {
+            const viaGet = host.get('sidebarRightTabs')
+            if (viaGet !== undefined && viaGet !== null) return viaGet
+          }
+        } catch {
+          // Fall through to the property read.
+        }
+        try {
+          return host.sidebarRightTabs
+        } catch {
+          return undefined
+        }
+      }
+      const tabs = read()
+      if (tabs === undefined || tabs === null || typeof tabs.register !== 'function') return false
+      try {
+        host.effect(() => {
+          changesTabTypeRegistered = true
+          return tabs.register({
+            id: CHANGES_TAB_ID,
+            kind: CHANGES_KIND,
+            priority: 'extension',
+            title: () => t('tab.title'),
+            guide: [{ id: 'changes', order: 40, title: () => t('tab.title') }],
+          })
+        }, 'dsh-git-dock: changes tab type')
+      } catch (error) {
+        console.warn('[dsh-git-dock] changes tab type registration failed', error)
+        return false
+      }
+      changesTabTypeRegistered = true
+      // Diagnostic oracle: present in the slot tree only when the tab registry
+      // was reachable and the type registration above succeeded.
+      try {
+        const slotsService = typeof host.get === 'function' ? host.get('slots') : undefined
+        if (slotsService !== undefined && slotsService !== null && typeof slotsService.register === 'function') {
+          slotsService.register({ name: 'contextMenu.icon', key: 'dsh-git-dock:tabtype-ok' }, () => null)
+        }
+      } catch {
+        // Purely diagnostic; a missing marker does not affect the tab.
+      }
+      return true
+    }
+
     const exportsObject = {}
 
     exportsObject.inject = ['slots', 'sidebarRightTabs', 'sidebarRight']
@@ -5795,19 +5856,28 @@ window.__ModuleLoader__.load({
         // The review surface is a native right-sidebar tab type. The type and
         // its body are two registrations under the SAME id, and the guide entry
         // makes the page discoverable without opening the branch panel first.
-        // `sidebarRightTabs` is declared in `inject`, so a plain read is enough;
-        // nesting `ctx.inject` here silently skipped the type on 0.3.
-        const sidebarTabs = typeof ctx.get === 'function' ? ctx.get('sidebarRightTabs') : undefined
-        if (sidebarTabs !== undefined && sidebarTabs !== null && typeof sidebarTabs.register === 'function') {
-          ctx.effect(() => sidebarTabs.register({
-            id: CHANGES_TAB_ID,
-            kind: CHANGES_KIND,
-            priority: 'extension',
-            title: () => t('tab.title'),
-            guide: [{ id: 'changes', order: 40, title: () => t('tab.title') }],
-          }), 'dsh-git-dock: changes tab type')
-        } else {
-          console.warn('[dsh-git-dock] sidebarRightTabs unavailable; the tab type is not registered')
+        //
+        // DSH 0.3 moved the tab registry behind `ctx.sidebarRightTabs`, and the
+        // service may mount after this plugin applies, so try the direct read,
+        // then a runtime injection, then a short retry instead of failing once.
+        registerChangesTabType(ctx)
+        if (!changesTabTypeRegistered) {
+          try {
+            ctx.inject(['sidebarRightTabs'], (injected) => {
+              registerChangesTabType(injected)
+            })
+          } catch (error) {
+            console.warn('[dsh-git-dock] sidebarRightTabs injection failed', error)
+          }
+        }
+        if (!changesTabTypeRegistered) {
+          let attempts = 0
+          const retry = () => {
+            if (registerChangesTabType(ctx)) return
+            attempts += 1
+            if (attempts < 6) setTimeout(retry, 400 * attempts)
+          }
+          setTimeout(retry, 400)
         }
 
         slots.inject('sidebar.right.pane.tab', () => slots.register({
