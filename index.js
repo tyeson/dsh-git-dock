@@ -4070,13 +4070,13 @@ function fence(ctx, req) {
  * @param {import('node:http').IncomingMessage} req - incoming request.
  * @param {import('node:http').ServerResponse} res - response.
  */
-async function handleApi(ctx, req, res) {
+async function handleApi(ctx, req, res, admitted) {
   const requestId = randomUUID()
   if ((req.method ?? 'GET').toUpperCase() !== 'POST') {
     sendError(res, new ApiError('method-error', 'method not allowed', 405), requestId)
     return
   }
-  if (!fence(ctx, req)) {
+  if (admitted !== true && !fence(ctx, req)) {
     sendError(res, new ApiError('forbidden', 'forbidden', 403), requestId)
     return
   }
@@ -4119,8 +4119,10 @@ export function apply(ctx) {
         // 0.3 routes carry their own admission policy; 'required' keeps the
         // browser-only contract the manual fence below also enforces.
         auth: 'required',
-        handler: (req, res) => {
-          void handleApi(ctx, req, res)
+        handler: (req, res, peer) => {
+          // 0.3 admits the request before the handler and passes its Peer; the
+          // manual fence remains the fallback for carriers without that argument.
+          void handleApi(ctx, req, res, peer !== undefined)
         },
       }), 'dsh-git-dock: api routes')
     })
