@@ -13,5 +13,17 @@
 | D7 | 文件监听 300ms 防抖 + 3–5s 轮询 | 12s 轮询 + 窗口 focus + 应用内事件 | 降低大仓库开销；功能上满足刷新需求 | A2/A5 可调低频率或引入 watch |
 | D8 | 单元测试工具链 | 真实临时仓库集成烟测（150+ 断言） | 无构建 + 零依赖，覆盖核心路径 | A7 补 `node:test` 单元测试 |
 | D9 | Diff 使用 Monaco | 自绘 diff 支持按行选择并配合 `git apply --cached` 实现部分暂存 | 部分暂存需要 hunk/行级语义，Monaco 仍需自建 patch 逻辑 | 若后续引入编辑器，patch 生成保持在本插件 |
+| D10 | 右侧栏 tab 通过 `ctx.inject` 延迟注册 | 声明 `inject` 后直读 + `ctx.inject` + 退避重试三条路径注册 tab 类型 | DSH 0.3 中 `sidebarRightTabs` 可能晚于插件 apply 出现；单一路径曾在升级后静默失败 | 保留重试；若 0.3 提供就绪事件可简化 |
 
 所有偏离不影响方案的功能目标（P1–P3 日常 Git 工作流），只影响实现形态与交付工具链。
+
+## 兼容性记录（DSH 0.3.0-rc.1）
+
+- 运行版本 0.3.0-rc.1；`engines.dsh` 已改为 `^0.3.0-rc.1`。
+- 客户端运行在 React 19：仅使用 `createElement` / 标准 hooks / `ref` as prop，无移除 API。
+- Host 路由增加 `auth: 'required'`，同时保留原有 `connection` 信任围栏。
+- 实测通过：`webServer.register`（未授权探测返回 401 而非 404）、`tools.register`（`git_branch` 出现在工具表）、
+  `sessions.get`、`workingDirectory.get`、`agents.get`/`followup`、`agentDefaultModel.currentSelection`、
+  `llm.listProviders`/`listModels`/`stream`。
+- 客户端 Slot 实测：`conversation.composer.dock` 的 `git-dock` 与 `shell.overlay` 各面板在位，右侧栏 tab 类型注册成功（`sidebarRight.openTab` 可用）；
+  0.3 的 guide 卡片未列出扩展优先级（`priority: 'extension'`）类型，因此入口以底部 chip 与页签为准。

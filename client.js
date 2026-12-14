@@ -5781,16 +5781,6 @@ window.__ModuleLoader__.load({
         return false
       }
       changesTabTypeRegistered = true
-      // Diagnostic oracle: present in the slot tree only when the tab registry
-      // was reachable and the type registration above succeeded.
-      try {
-        const slotsService = typeof host.get === 'function' ? host.get('slots') : undefined
-        if (slotsService !== undefined && slotsService !== null && typeof slotsService.register === 'function') {
-          slotsService.register({ name: 'contextMenu.icon', key: 'dsh-git-dock:tabtype-ok' }, () => null)
-        }
-      } catch {
-        // Purely diagnostic; a missing marker does not affect the tab.
-      }
       return true
     }
 
