@@ -111,6 +111,22 @@ Error codes the UI localizes: `not-repo`, `git-missing`, `session-not-found`,
 - **No session events.** The plugin is a derived view: it never appends to the
   session log and keeps no durable state of its own.
 
+## Compatibility
+
+Built and verified against DeepSeek Harness **0.3.0-rc.1**. The manifest declares
+`engines.dsh: ^0.3.0-rc.1`; 0.3 also moved the Web client to React 19, which this
+client half already targets (no removed React APIs, refs passed as props).
+
+- The right-sidebar tab type registers through `ctx.sidebarRightTabs` declared in
+  the client `inject` list, with its body as the keyed
+  `sidebar.right.pane.tab` registration under the same id.
+- The Host API route declares `auth: 'required'` (0.3's per-route admission) and
+  keeps its own browser-trust fence as defense in depth.
+- Verified services on 0.3: `webServer.register`, `connection.admit`,
+  `sessions.get`, `workingDirectory.get`, `agents.get` + `followup`,
+  `agentDefaultModel.currentSelection`, `llm.listProviders` / `listModels` /
+  `stream`, and `tools.register`.
+
 ## Roadmap
 
 | Stage | Scope | State |
@@ -121,6 +137,11 @@ Error codes the UI localizes: `not-repo`, `git-missing`, `session-not-found`,
 | P3 | Ref picker: tags, remote-branch checkout as tracking branch, detached checkout, author/hash metadata, create-from-ref | delivered |
 | P4 | Stage/unstage, discard (recoverable stash), commit/amend (amend blocked after push), model-drafted commit message | delivered |
 | P5 | Fetch, push (never forced, upstream setup), commit-and-push / sync (fetch + ff-only pull + push) | delivered |
+| A0–A2 | Repository registry/multi-repo switching, status regrouping, narrow layout, confirmations | delivered |
+| A3 | Partial staging (hunk/line), three-way conflict editor, conflict AI handoff | delivered |
+| A4 | History tab, commit detail, branch compare, rename/delete, rebase/cherry-pick, stash, tags, revert/reset | delivered |
+| A5 | One-click conflict handoff to the live agent, conflict list with fixed-height scrolling | delivered |
+| A6 | Commit-message history browsing in the box (↑/↓/Enter/Esc), inline model & effort picker | delivered |
 
 ## Model tool
 

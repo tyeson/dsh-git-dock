@@ -5735,7 +5735,7 @@ window.__ModuleLoader__.load({
 
     const exportsObject = {}
 
-    exportsObject.inject = ['slots']
+    exportsObject.inject = ['slots', 'sidebarRightTabs', 'sidebarRight']
 
     /**
      * Register the two composer seats, the right-sidebar tab type, and its body.
@@ -5795,24 +5795,25 @@ window.__ModuleLoader__.load({
         // The review surface is a native right-sidebar tab type. The type and
         // its body are two registrations under the SAME id, and the guide entry
         // makes the page discoverable without opening the branch panel first.
+        // `sidebarRightTabs` is declared in `inject`, so a plain read is enough;
+        // nesting `ctx.inject` here silently skipped the type on 0.3.
+        const sidebarTabs = typeof ctx.get === 'function' ? ctx.get('sidebarRightTabs') : undefined
+        if (sidebarTabs !== undefined && sidebarTabs !== null && typeof sidebarTabs.register === 'function') {
+          ctx.effect(() => sidebarTabs.register({
+            id: CHANGES_TAB_ID,
+            kind: CHANGES_KIND,
+            priority: 'extension',
+            title: () => t('tab.title'),
+            guide: [{ id: 'changes', order: 40, title: () => t('tab.title') }],
+          }), 'dsh-git-dock: changes tab type')
+        } else {
+          console.warn('[dsh-git-dock] sidebarRightTabs unavailable; the tab type is not registered')
+        }
+
         slots.inject('sidebar.right.pane.tab', () => slots.register({
           name: 'sidebar.right.pane.tab',
           key: CHANGES_TAB_ID,
         }, ChangesView))
-
-        ctx.inject(['sidebarRightTabs'], (injected) => {
-          injected.effect(() => {
-            const tabs = injected.get('sidebarRightTabs')
-            if (tabs === undefined || tabs === null || typeof tabs.register !== 'function') return undefined
-            return tabs.register({
-              id: CHANGES_TAB_ID,
-              kind: CHANGES_KIND,
-              priority: 'extension',
-              title: () => t('tab.title'),
-              guide: [{ id: 'changes', order: 40, title: () => t('tab.title') }],
-            })
-          }, 'dsh-git-dock: changes tab type')
-        })
       } catch (error) {
         console.warn('[dsh-git-dock] failed to register entries', error)
       }

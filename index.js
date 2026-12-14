@@ -4116,6 +4116,9 @@ export function apply(ctx) {
       webCtx.effect(() => webCtx.webServer.register({
         kind: 'prefix',
         path: ROUTE_PREFIX,
+        // 0.3 routes carry their own admission policy; 'required' keeps the
+        // browser-only contract the manual fence below also enforces.
+        auth: 'required',
         handler: (req, res) => {
           void handleApi(ctx, req, res)
         },
