@@ -234,6 +234,10 @@ window.__ModuleLoader__.load({
         'sync.details': '同步详情',
         'more.title': '远程操作',
         'more.label': '更多',
+        'more.fetchHint': '更新远端分支引用',
+        'more.pushHint': '上传本地提交',
+        'more.detailsHint': '最近同步记录',
+        'more.detailsOpen': '已展开',
         'sync.detailsTitle': '最近同步记录',
         'sync.noLog': '还没有同步记录',
         'sync.badgeHint': '{n} 个未解决冲突，点击查看',
@@ -598,6 +602,10 @@ window.__ModuleLoader__.load({
         'sync.details': 'Sync details',
         'more.title': 'Remote actions',
         'more.label': 'More',
+        'more.fetchHint': 'Refresh remote refs',
+        'more.pushHint': 'Upload local commits',
+        'more.detailsHint': 'Recent sync results',
+        'more.detailsOpen': 'Open',
         'sync.detailsTitle': 'Recent sync results',
         'sync.noLog': 'No sync has run yet',
         'sync.badgeHint': '{n} unresolved conflict(s); click to view',
@@ -1588,6 +1596,13 @@ window.__ModuleLoader__.load({
         '.gdt-popup-row{display:flex;align-items:center;gap:8px;padding:6px;border-radius:var(--dsw-radius-sm,6px);cursor:pointer;font-size:12.5px;color:var(--dsw-alias-label-primary);min-width:0}',
         '.gdt-popup-row:hover{background:var(--dsw-alias-interactive-bg-hover)}',
         '.gdt-popup-row[data-active="true"]{background:color-mix(in srgb, var(--dsw-alias-link) 12%, transparent)}',
+        '.gdt-popup-row[data-disabled="true"]{opacity:.45;cursor:not-allowed}',
+        '.gdt-popup-row[data-disabled="true"]:hover{background:transparent}',
+        '.gdt-popup-icon{width:18px;flex:0 0 18px;text-align:center;font-size:13px;line-height:1;color:var(--dsw-alias-label-secondary)}',
+        '.gdt-popup-row[data-active="true"] .gdt-popup-icon{color:var(--dsw-alias-link)}',
+        '.gdt-popup-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+        '.gdt-popup-hint{flex:0 0 auto;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--dsw-alias-label-tertiary)}',
+        '.gdt-popup-hint[data-done="true"]{color:var(--dsw-alias-link)}',
         '.gdt-popup-sub{color:var(--dsw-alias-label-tertiary);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}',
         '.gdt-popup-sep{height:1px;background:var(--dsw-alias-border-l1);margin:4px 0}',
         '.gdt-popup-add{display:flex;gap:6px;padding:4px 2px}',
@@ -1618,6 +1633,13 @@ window.__ModuleLoader__.load({
         '.gdt-popup-row{display:flex;align-items:center;gap:8px;padding:6px;border-radius:var(--dsw-radius-sm,6px);cursor:pointer;font-size:12.5px;color:var(--dsw-alias-label-primary);min-width:0}',
         '.gdt-popup-row:hover{background:var(--dsw-alias-interactive-bg-hover)}',
         '.gdt-popup-row[data-active="true"]{background:color-mix(in srgb, var(--dsw-alias-link) 12%, transparent)}',
+        '.gdt-popup-row[data-disabled="true"]{opacity:.45;cursor:not-allowed}',
+        '.gdt-popup-row[data-disabled="true"]:hover{background:transparent}',
+        '.gdt-popup-icon{width:18px;flex:0 0 18px;text-align:center;font-size:13px;line-height:1;color:var(--dsw-alias-label-secondary)}',
+        '.gdt-popup-row[data-active="true"] .gdt-popup-icon{color:var(--dsw-alias-link)}',
+        '.gdt-popup-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+        '.gdt-popup-hint{flex:0 0 auto;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--dsw-alias-label-tertiary)}',
+        '.gdt-popup-hint[data-done="true"]{color:var(--dsw-alias-link)}',
         '.gdt-popup-sub{color:var(--dsw-alias-label-tertiary);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}',
         '.gdt-popup-sep{height:1px;background:var(--dsw-alias-border-l1);margin:4px 0}',
         '.gdt-popup-add{display:flex;gap:6px;padding:4px 2px}',
@@ -5194,6 +5216,38 @@ window.__ModuleLoader__.load({
         return h(React.Fragment, null, root, submenu)
       })()
 
+      /**
+       * One row of the toolbar's More menu: a leading glyph, a label, and an
+       * optional right-aligned hint. Disabled rows keep their hint visible so
+       * the reason (for example "set an upstream first") stays readable.
+       */
+      const moreActionRow = (options) => {
+        const disabled = options.disabled === true
+        const pick = () => {
+          if (disabled) return
+          options.onPick()
+        }
+        return h('div', {
+          key: options.key,
+          className: 'gdt-popup-row',
+          role: 'button',
+          tabIndex: disabled ? -1 : 0,
+          'data-active': options.active === true ? 'true' : 'false',
+          'data-disabled': disabled ? 'true' : 'false',
+          'aria-disabled': disabled ? 'true' : 'false',
+          title: options.title ?? options.label,
+          onClick: pick,
+          onKeyDown: (event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return
+            event.preventDefault()
+            pick()
+          },
+        },
+        h('span', { className: 'gdt-popup-icon', 'aria-hidden': 'true' }, options.icon),
+        h('span', { className: 'gdt-popup-label' }, options.label),
+        options.hint === undefined || options.hint === '' ? null : h('span', { className: 'gdt-popup-hint' }, options.hint))
+      }
+
       const menuPopup = repoMenu === null ? null : h('div', {
         ref: popupRef,
         className: 'gdt-popup',
@@ -5268,46 +5322,42 @@ window.__ModuleLoader__.load({
         : repoMenu.mode === 'more'
           ? h('div', { className: 'gdt-popup-body' },
             h('div', { className: 'gdt-popup-title' }, t('more.title')),
-            h('div', { className: 'gct-actions' },
-              h('button', {
-                type: 'button',
-                className: 'gdt-btn',
-                disabled: remoteBusy !== null || !hasUpstream,
-                title: hasUpstream ? t('sync.fetch') : t('sync.needUpstream'),
-                onClick: () => {
-                  setRepoMenu(null)
-                  void remoteAction('fetch')
-                },
-              }, remoteBusy === 'fetch' ? t('sync.busy') : t('sync.fetch')),
-              h('button', {
-                type: 'button',
-                className: 'gdt-btn',
-                disabled: remoteBusy !== null,
-                title: hasUpstream ? t('sync.push') : t('sync.pushAndTrackHint'),
-                onClick: () => {
-                  setRepoMenu(null)
-                  void remoteAction('push')
-                },
-              }, remoteBusy === 'push' ? t('sync.busy') : (hasUpstream ? t('sync.push') : t('sync.pushAndTrack')))),
+            moreActionRow({
+              key: 'fetch',
+              icon: '↓',
+              label: remoteBusy === 'fetch' ? t('sync.busy') : t('sync.fetch'),
+              hint: hasUpstream ? t('more.fetchHint') : t('sync.needUpstream'),
+              disabled: remoteBusy !== null || !hasUpstream,
+              title: hasUpstream ? t('sync.fetch') : t('sync.needUpstream'),
+              onPick: () => {
+                setRepoMenu(null)
+                void remoteAction('fetch')
+              },
+            }),
+            moreActionRow({
+              key: 'push',
+              icon: '↑',
+              label: remoteBusy === 'push' ? t('sync.busy') : (hasUpstream ? t('sync.push') : t('sync.pushAndTrack')),
+              hint: hasUpstream ? t('more.pushHint') : t('sync.pushAndTrackHint'),
+              disabled: remoteBusy !== null,
+              title: hasUpstream ? t('sync.push') : t('sync.pushAndTrackHint'),
+              onPick: () => {
+                setRepoMenu(null)
+                void remoteAction('push')
+              },
+            }),
             h('div', { className: 'gdt-popup-sep' }),
-            h('div', {
-              className: 'gdt-popup-row',
-              role: 'button',
-              tabIndex: 0,
-              'data-active': syncLogOpen ? 'true' : 'false',
-              onClick: () => {
+            moreActionRow({
+              key: 'details',
+              icon: '≡',
+              label: t('sync.details'),
+              hint: syncLogOpen ? `✓ ${t('more.detailsOpen')}` : t('more.detailsHint'),
+              active: syncLogOpen,
+              onPick: () => {
                 setRepoMenu(null)
                 void toggleSyncLog()
               },
-              onKeyDown: (event) => {
-                if (event.key !== 'Enter' && event.key !== ' ') return
-                event.preventDefault()
-                setRepoMenu(null)
-                void toggleSyncLog()
-              },
-            },
-            h('span', { className: 'gdt-path' }, t('sync.details')),
-            syncLogOpen ? h('span', { className: 'gdt-popup-sub' }, '✓') : null))
+            }))
         : repoMenu.mode === 'advanced'
           ? h('div', { className: 'gdt-popup-body' },
             h('div', { className: 'gdt-popup-title' }, t('advanced.title')),
