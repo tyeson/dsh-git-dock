@@ -130,7 +130,11 @@ switching and creating branches.
   rebase onto a ref, and cherry-pick; interrupted sequences expose
   continue/abort. The advanced menu covers stash save/apply/pop/drop, tag
   create/delete, revert and reset (`--soft`/`--mixed`/`--hard`, hard requires a
-  backup ref plus confirmation). Every one of these writes an audit record.
+  backup ref plus confirmation). Every one of these writes an audit record. The
+  **Advanced Git** popup groups its actions by function — merge, branch, stash,
+  tags, history — as grid-aligned buttons with a single header refresh, and shows
+  stash/tag entries as bordered rows with their actions underneath (message and
+  short sha on top).
 - **Repository registry (A1)** — repositories are registered under
   `<DSH_HOME>/dsh-git-dock/repositories.json` (canonical real path, id, timestamps)
   and the review tab's repository menu switches the session's active repository or
