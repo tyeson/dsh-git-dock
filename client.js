@@ -4870,6 +4870,16 @@ window.__ModuleLoader__.load({
       const remoteBar = worktreeScope ? h('div', { className: 'gct-remote' },
         branchButton,
         h('span', { className: 'gdt-spacer' }),
+        mergeInProgress
+          ? null
+          : h('button', {
+            type: 'button',
+            className: 'gdt-btn',
+            'data-dsh-git-dock-merge': '1',
+            disabled: remoteBusy !== null,
+            title: t('merge.button'),
+            onClick: (event) => openMergePicker(sessionId, event.currentTarget, repoInfo),
+          }, t('merge.button')),
         hasConflicts
           ? h('button', {
             type: 'button',
