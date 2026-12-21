@@ -17,13 +17,15 @@
 
 所有偏离不影响方案的功能目标（P1–P3 日常 Git 工作流），只影响实现形态与交付工具链。
 
-## 兼容性记录（DSH 0.3.0-rc.1）
+## 兼容性记录（DSH 0.3.0-rc.1 / 0.3.0-rc.4）
 
-- 运行版本 0.3.0-rc.1；`engines.dsh` 已改为 `^0.3.0-rc.1`。
+- 运行版本先后为 0.3.0-rc.1 与 0.3.0-rc.4；`engines.dsh` 为 `^0.3.0-rc.1`，两者均在范围内。
+  0.3.0-rc.4 上复查：Host 路由（未授权探测 401）、`git_branch` 工具、`conversation.composer.dock` 的 `git-dock` 均正常。
 - 客户端运行在 React 19：仅使用 `createElement` / 标准 hooks / `ref` as prop，无移除 API。
-- Host 路由增加 `auth: 'required'`，同时保留原有 `connection` 信任围栏。
+- Host 路由增加 `auth: 'required'`，并复用 0.3 传入的已鉴权 Peer；原有 `connection` 信任围栏保留为兜底。
 - 实测通过：`webServer.register`（未授权探测返回 401 而非 404）、`tools.register`（`git_branch` 出现在工具表）、
   `sessions.get`、`workingDirectory.get`、`agents.get`/`followup`、`agentDefaultModel.currentSelection`、
   `llm.listProviders`/`listModels`/`stream`。
 - 客户端 Slot 实测：`conversation.composer.dock` 的 `git-dock` 与 `shell.overlay` 各面板在位，右侧栏 tab 类型注册成功（`sidebarRight.openTab` 可用）；
   0.3 的 guide 卡片未列出扩展优先级（`priority: 'extension'`）类型，因此入口以底部 chip 与页签为准。
+- 回归：`node test/smoke.mjs` 全量通过（Host 行为，含工具栏合并/冲突动作背后的接口）；无头渲染夹具全部组件通过。

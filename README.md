@@ -113,9 +113,10 @@ Error codes the UI localizes: `not-repo`, `git-missing`, `session-not-found`,
 
 ## Compatibility
 
-Built and verified against DeepSeek Harness **0.3.0-rc.1**. The manifest declares
-`engines.dsh: ^0.3.0-rc.1`; 0.3 also moved the Web client to React 19, which this
-client half already targets (no removed React APIs, refs passed as props).
+Built and verified against DeepSeek Harness **0.3.0-rc.1** and re-verified on
+**0.3.0-rc.4**. The manifest declares `engines.dsh: ^0.3.0-rc.1` (which covers the
+0.3 line); 0.3 also moved the Web client to React 19, which this client half
+already targets (no removed React APIs, refs passed as props).
 
 - The right-sidebar tab type registers through `ctx.sidebarRightTabs` declared in
   the client `inject` list, with its body as the keyed
