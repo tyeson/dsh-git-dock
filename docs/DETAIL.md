@@ -71,11 +71,12 @@ switching and creating branches.
   sorted by path and deduplicated by final state, so re-staging one file cannot
   hide the rest; the response returns that path-sorted file list and the tab shows
   it above the commit bar for review before submitting.
-- **Toolbar priority** — the review tab's remote toolbar keeps the high-frequency
-  actions visible: **Merge** (start a merge), **Sync** and **Sync details**
-  (plus the conflict actions while a merge is open). Low-frequency **Fetch** and
-  **Push** (including "push and set upstream") live in the **More** menu at the
-  end of the row, so the toolbar stays short without losing either action.
+- **Toolbar priority** — the review tab's remote toolbar keeps the two
+  highest-frequency actions visible: **Merge** (start a merge) and **Sync** (plus
+  the conflict actions while a merge is open). Low-frequency **Fetch**, **Push**
+  (including "push and set upstream") and the **Sync details** toggle live in the
+  **More** menu at the end of the row, so the toolbar stays short without losing
+  any action.
 - **Sync** runs as two reported phases (`syncPull` then `syncPush`): fetch, then
   fast-forward or merge the upstream, then push. Merge conflicts end the pull
   phase with the conflicted files typed by their porcelain XY code (content,

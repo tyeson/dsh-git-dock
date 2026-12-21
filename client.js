@@ -4954,12 +4954,6 @@ window.__ModuleLoader__.load({
         h('button', {
           type: 'button',
           className: 'gdt-btn',
-          'data-active': syncLogOpen ? 'true' : 'false',
-          onClick: () => void toggleSyncLog(),
-        }, t('sync.details')),
-        h('button', {
-          type: 'button',
-          className: 'gdt-btn',
           'data-gdt-repo-btn': '1',
           'data-active': repoMenu !== null && repoMenu.mode === 'more' ? 'true' : 'false',
           title: t('more.title'),
@@ -5294,7 +5288,26 @@ window.__ModuleLoader__.load({
                   setRepoMenu(null)
                   void remoteAction('push')
                 },
-              }, remoteBusy === 'push' ? t('sync.busy') : (hasUpstream ? t('sync.push') : t('sync.pushAndTrack')))))
+              }, remoteBusy === 'push' ? t('sync.busy') : (hasUpstream ? t('sync.push') : t('sync.pushAndTrack')))),
+            h('div', { className: 'gdt-popup-sep' }),
+            h('div', {
+              className: 'gdt-popup-row',
+              role: 'button',
+              tabIndex: 0,
+              'data-active': syncLogOpen ? 'true' : 'false',
+              onClick: () => {
+                setRepoMenu(null)
+                void toggleSyncLog()
+              },
+              onKeyDown: (event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return
+                event.preventDefault()
+                setRepoMenu(null)
+                void toggleSyncLog()
+              },
+            },
+            h('span', { className: 'gdt-path' }, t('sync.details')),
+            syncLogOpen ? h('span', { className: 'gdt-popup-sub' }, '✓') : null))
         : repoMenu.mode === 'advanced'
           ? h('div', { className: 'gdt-popup-body' },
             h('div', { className: 'gdt-popup-title' }, t('advanced.title')),
