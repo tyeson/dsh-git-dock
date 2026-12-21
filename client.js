@@ -232,6 +232,8 @@ window.__ModuleLoader__.load({
         'sync.later': '稍后处理',
         'sync.retryPush': '重试推送',
         'sync.details': '同步详情',
+        'more.title': '远程操作',
+        'more.label': '更多',
         'sync.detailsTitle': '最近同步记录',
         'sync.noLog': '还没有同步记录',
         'sync.badgeHint': '{n} 个未解决冲突，点击查看',
@@ -594,6 +596,8 @@ window.__ModuleLoader__.load({
         'sync.later': 'Later',
         'sync.retryPush': 'Retry push',
         'sync.details': 'Sync details',
+        'more.title': 'Remote actions',
+        'more.label': 'More',
         'sync.detailsTitle': 'Recent sync results',
         'sync.noLog': 'No sync has run yet',
         'sync.badgeHint': '{n} unresolved conflict(s); click to view',
@@ -4056,6 +4060,20 @@ window.__ModuleLoader__.load({
         setRepoMenu({ mode: 'repository', left: rect.left, top: rect.bottom + 6 })
       }
 
+      /** Low-frequency remote actions live behind this toolbar menu. */
+      const openMoreMenu = (event) => {
+        if (repoMenu !== null && repoMenu.mode === 'more') {
+          setRepoMenu(null)
+          return
+        }
+        const rect = event.currentTarget.getBoundingClientRect()
+        const viewportWidth = typeof window === 'undefined' ? 0 : window.innerWidth
+        // The popup is 360px wide; anchor its right edge to the button.
+        const left = Math.max(8, Math.min(rect.right - 360, viewportWidth - 368))
+        setRepoError(null)
+        setRepoMenu({ mode: 'more', left, top: rect.bottom + 6 })
+      }
+
       const openFileContextMenu = (event, file) => {
         event.preventDefault()
         setRepoMenu({ mode: 'file', file, left: event.clientX, top: event.clientY })
@@ -4918,20 +4936,6 @@ window.__ModuleLoader__.load({
           type: 'button',
           className: 'gdt-btn',
           disabled: remoteBusy !== null || !hasUpstream,
-          title: hasUpstream ? t('sync.fetch') : t('sync.needUpstream'),
-          onClick: () => void remoteAction('fetch'),
-        }, remoteBusy === 'fetch' ? t('sync.busy') : t('sync.fetch')),
-        h('button', {
-          type: 'button',
-          className: 'gdt-btn',
-          disabled: remoteBusy !== null,
-          title: hasUpstream ? t('sync.push') : t('sync.pushAndTrackHint'),
-          onClick: () => void remoteAction('push'),
-        }, remoteBusy === 'push' ? t('sync.busy') : (hasUpstream ? t('sync.push') : t('sync.pushAndTrack'))),
-        h('button', {
-          type: 'button',
-          className: 'gdt-btn',
-          disabled: remoteBusy !== null || !hasUpstream,
           title: hasUpstream ? t('sync.sync') : t('sync.needUpstream'),
           onClick: () => void remoteAction('sync'),
         },
@@ -4952,7 +4956,15 @@ window.__ModuleLoader__.load({
           className: 'gdt-btn',
           'data-active': syncLogOpen ? 'true' : 'false',
           onClick: () => void toggleSyncLog(),
-        }, t('sync.details'))) : null
+        }, t('sync.details')),
+        h('button', {
+          type: 'button',
+          className: 'gdt-btn',
+          'data-gdt-repo-btn': '1',
+          'data-active': repoMenu !== null && repoMenu.mode === 'more' ? 'true' : 'false',
+          title: t('more.title'),
+          onClick: openMoreMenu,
+        }, t('more.label'))) : null
 
       const conflictSection = repoInfo === null || repoInfo === undefined || (!hasConflicts && !mergeInProgress) ? null : h('div', { className: 'gct-merge' },        h('div', { className: 'gct-config-title' }, hasConflicts
           ? t('merge.openTitle', { n: conflictTypes.length })
@@ -5259,6 +5271,30 @@ window.__ModuleLoader__.load({
               onClick: () => void addRepositoryPath(),
             }, t('repo.add'))),
           repoError === null ? null : h('div', { className: 'gdt-error' }, errorText(repoError)))
+        : repoMenu.mode === 'more'
+          ? h('div', { className: 'gdt-popup-body' },
+            h('div', { className: 'gdt-popup-title' }, t('more.title')),
+            h('div', { className: 'gct-actions' },
+              h('button', {
+                type: 'button',
+                className: 'gdt-btn',
+                disabled: remoteBusy !== null || !hasUpstream,
+                title: hasUpstream ? t('sync.fetch') : t('sync.needUpstream'),
+                onClick: () => {
+                  setRepoMenu(null)
+                  void remoteAction('fetch')
+                },
+              }, remoteBusy === 'fetch' ? t('sync.busy') : t('sync.fetch')),
+              h('button', {
+                type: 'button',
+                className: 'gdt-btn',
+                disabled: remoteBusy !== null,
+                title: hasUpstream ? t('sync.push') : t('sync.pushAndTrackHint'),
+                onClick: () => {
+                  setRepoMenu(null)
+                  void remoteAction('push')
+                },
+              }, remoteBusy === 'push' ? t('sync.busy') : (hasUpstream ? t('sync.push') : t('sync.pushAndTrack')))))
         : repoMenu.mode === 'advanced'
           ? h('div', { className: 'gdt-popup-body' },
             h('div', { className: 'gdt-popup-title' }, t('advanced.title')),
