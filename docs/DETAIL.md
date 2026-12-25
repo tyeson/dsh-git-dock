@@ -140,6 +140,29 @@ switching and creating branches.
   and the review tab's repository menu switches the session's active repository or
   returns to the session directory. Routes resolve the active repository first and
   fall back to the session cwd, so existing session-bound calls keep working.
+- **Repository discovery (recursive scan)** — the repository menu scans the
+  session's working directory for Git repositories: breadth-first, up to
+  **`maxDepth` = 4** levels, skipping an ignored-directory list
+  (`node_modules`, `.git`, `dist`, `build`, `out`, `target`, `coverage`,
+  `.next`, `.nuxt`, `.turbo`, `.cache`, `vendor`, `venv`, `.venv`,
+  `__pycache__`, `.idea`, `.vscode`) and symbolic links (no cycles). A directory
+  that carries a `.git` entry (directory, or the `.git` file of a linked
+  worktree) is listed and **not** descended into, so nested repositories are
+  never listed twice. An unreadable directory is logged
+  (`[dsh-git-dock] repository scan skipped unreadable directory: <path>`) and
+  reported in `denied[]`; it never aborts the scan. Each hit shows its relative
+  path, name and current branch (`symbolic-ref`, falling back to `@<short sha>`)
+  and opens the repository in one click (registered + activated). Results are
+  sorted by relative path; the panel shows a scanning state, an empty state
+  ("未找到 Git 仓库", with the depth used), and a header refresh button.
+  Settings can be overridden in `<DSH_HOME>/dsh-git-dock/scan-config.json`
+  (`maxDepth`, `ignoreDirs`, `cacheTtlMs`) or by the environment variables
+  `DSH_GIT_DOCK_SCAN_DEPTH`, `DSH_GIT_DOCK_SCAN_IGNORE` (comma separated) and
+  `DSH_GIT_DOCK_SCAN_TTL_MS`. Scan results are cached in a `Map` keyed by
+  `[scan root, maxDepth, ignoreDirs, cacheTtlMs]` with a **30 s TTL**
+  (`cacheTtlMs`); the cache is cleared by manual refresh, by registry
+  add/select/remove/use-session changes, and by any serialized Git write
+  (`withRepoLock`).
 - **Request ids, error codes and audit (A0)** — every API response carries a
   `requestId`; `docs/ERROR-CODES.md` groups the codes and remedies. Dangerous
   operations (discard/undo, amend, merge abort/complete, push) append records to

@@ -315,6 +315,19 @@ window.__ModuleLoader__.load({
         'repo.remove': '移除',
         'repo.empty': '还没有注册仓库',
         'repo.copyPath': '复制路径',
+        'repo.scanRefresh': '重新扫描',
+        'repo.scanning': '正在扫描仓库…',
+        'repo.scanRoot': '扫描目录',
+        'repo.scanRootPending': '会话工作目录',
+        'repo.scanSummary': '{n} 个仓库 · 深度 {depth} · {ms}ms',
+        'repo.scanCached': '缓存命中',
+        'repo.scanDenied': '跳过 {n} 个无权限目录',
+        'repo.scanRootRepo': '（会话目录本身）',
+        'repo.branch': '分支',
+        'repo.active': '当前仓库',
+        'repo.registeredOutside': '已登记（不在扫描范围）',
+        'repo.scanEmpty': '未找到 Git 仓库',
+        'repo.scanEmptyHint': '在会话目录下按最多 {depth} 层递归查找，跳过 node_modules 等目录与符号链接；可调高深度或手动添加路径。',
         'view.tree': '树形',
         'view.list': '列表',
         'preview.open': '全屏预览',
@@ -692,6 +705,19 @@ window.__ModuleLoader__.load({
         'repo.remove': 'Remove',
         'repo.empty': 'No repository is registered yet',
         'repo.copyPath': 'Copy path',
+        'repo.scanRefresh': 'Rescan',
+        'repo.scanning': 'Scanning repositories…',
+        'repo.scanRoot': 'Scan root',
+        'repo.scanRootPending': 'session working directory',
+        'repo.scanSummary': '{n} repos · depth {depth} · {ms}ms',
+        'repo.scanCached': 'cached',
+        'repo.scanDenied': 'skipped {n} unreadable dir(s)',
+        'repo.scanRootRepo': '(the session directory itself)',
+        'repo.branch': 'Branch',
+        'repo.active': 'Current repository',
+        'repo.registeredOutside': 'Registered (outside the scan)',
+        'repo.scanEmpty': 'No Git repositories found',
+        'repo.scanEmptyHint': 'Searched up to {depth} levels under the session directory, skipping node_modules-like folders and symlinks; raise the depth or add a path manually.',
         'view.tree': 'Tree',
         'view.list': 'List',
         'preview.open': 'Full-screen preview',
@@ -1665,6 +1691,27 @@ window.__ModuleLoader__.load({
         '.gdt-adv-item-actions .gdt-btn[data-tone="danger"]{color:var(--dsw-alias-state-error-primary)}',
         '.gdt-adv-item-actions .gdt-btn[data-tone="danger"]:hover{background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);color:var(--dsw-alias-state-error-primary)}',
         '.gdt-adv-empty{margin:0;padding:8px;border:1px dashed var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-md,8px);color:var(--dsw-alias-label-tertiary);font-size:12px;text-align:center}',
+        '.gdt-popup.gdt-popup-repo{width:min(440px,92vw);padding:7px}',
+        '.gdt-scan-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:1px 2px 3px}',
+        '.gdt-scan-head .gdt-popup-title{padding:2px 4px}',
+        '.gdt-scan-meta{display:flex;align-items:center;gap:8px;padding:0 6px 6px;font-size:11px;color:var(--dsw-alias-label-tertiary);min-width:0}',
+        '.gdt-scan-root{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--dsw-font-mono,ui-monospace,Consolas,monospace)}',
+        '.gdt-scan-count{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}',
+        '.gdt-scan-status{display:flex;align-items:center;gap:8px;padding:10px 8px;color:var(--dsw-alias-label-secondary);font-size:12px}',
+        '.gdt-scan-list{display:flex;flex-direction:column;gap:2px;max-height:min(42vh,320px);overflow:auto;padding-right:2px}',
+        '.gdt-scan-row{gap:8px;min-height:30px}',
+        '.gdt-scan-name{flex:0 1 auto;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:500;color:var(--dsw-alias-label-primary)}',
+        '.gdt-scan-rel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--dsw-alias-label-tertiary)}',
+        '.gdt-scan-branch{flex:none;display:inline-flex;align-items:center;gap:4px;max-width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--dsw-font-mono,ui-monospace,Consolas,monospace);font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);background:color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);border-radius:10px;padding:1px 7px}',
+        '.gdt-scan-row[data-active="true"] .gdt-scan-branch{background:color-mix(in srgb, var(--dsw-alias-link) 14%, transparent);color:var(--dsw-alias-link)}',
+        '.gdt-scan-check{flex:none;color:var(--dsw-alias-link);font-size:12px;font-weight:600}',
+        '.gdt-scan-remove{flex:none;height:22px;width:22px;padding:0;justify-content:center;border-radius:6px;color:var(--dsw-alias-label-tertiary)}',
+        '.gdt-scan-remove:hover{background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent);color:var(--dsw-alias-state-error-primary)}',
+        '.gdt-scan-extra{display:flex;flex-direction:column;gap:2px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--dsw-alias-border-l1)}',
+        '.gdt-scan-extra-title{padding:2px 6px;font-size:11px;color:var(--dsw-alias-label-tertiary)}',
+        '.gdt-scan-empty{display:flex;flex-direction:column;gap:5px;padding:16px 12px;margin:2px 0}',
+        '.gdt-scan-empty-title{font-size:12.5px;font-weight:600;color:var(--dsw-alias-label-secondary)}',
+        '.gdt-scan-empty-hint{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-tertiary)}',
         '.gdt-spinner{display:inline-block;width:11px;height:11px;border:1.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:gdt-spin .7s linear infinite;flex:none}',
         '@keyframes gdt-spin{to{transform:rotate(360deg)}}',
         '@keyframes gdt-pop-in{from{opacity:0;transform:translateY(-4px) scale(.985)}to{opacity:1;transform:none}}',
@@ -1746,6 +1793,27 @@ window.__ModuleLoader__.load({
         '.gdt-adv-item-actions .gdt-btn[data-tone="danger"]{color:var(--dsw-alias-state-error-primary)}',
         '.gdt-adv-item-actions .gdt-btn[data-tone="danger"]:hover{background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);color:var(--dsw-alias-state-error-primary)}',
         '.gdt-adv-empty{margin:0;padding:8px;border:1px dashed var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-md,8px);color:var(--dsw-alias-label-tertiary);font-size:12px;text-align:center}',
+        '.gdt-popup.gdt-popup-repo{width:min(440px,92vw);padding:7px}',
+        '.gdt-scan-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:1px 2px 3px}',
+        '.gdt-scan-head .gdt-popup-title{padding:2px 4px}',
+        '.gdt-scan-meta{display:flex;align-items:center;gap:8px;padding:0 6px 6px;font-size:11px;color:var(--dsw-alias-label-tertiary);min-width:0}',
+        '.gdt-scan-root{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--dsw-font-mono,ui-monospace,Consolas,monospace)}',
+        '.gdt-scan-count{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}',
+        '.gdt-scan-status{display:flex;align-items:center;gap:8px;padding:10px 8px;color:var(--dsw-alias-label-secondary);font-size:12px}',
+        '.gdt-scan-list{display:flex;flex-direction:column;gap:2px;max-height:min(42vh,320px);overflow:auto;padding-right:2px}',
+        '.gdt-scan-row{gap:8px;min-height:30px}',
+        '.gdt-scan-name{flex:0 1 auto;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:500;color:var(--dsw-alias-label-primary)}',
+        '.gdt-scan-rel{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--dsw-alias-label-tertiary)}',
+        '.gdt-scan-branch{flex:none;display:inline-flex;align-items:center;gap:4px;max-width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--dsw-font-mono,ui-monospace,Consolas,monospace);font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);background:color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);border-radius:10px;padding:1px 7px}',
+        '.gdt-scan-row[data-active="true"] .gdt-scan-branch{background:color-mix(in srgb, var(--dsw-alias-link) 14%, transparent);color:var(--dsw-alias-link)}',
+        '.gdt-scan-check{flex:none;color:var(--dsw-alias-link);font-size:12px;font-weight:600}',
+        '.gdt-scan-remove{flex:none;height:22px;width:22px;padding:0;justify-content:center;border-radius:6px;color:var(--dsw-alias-label-tertiary)}',
+        '.gdt-scan-remove:hover{background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent);color:var(--dsw-alias-state-error-primary)}',
+        '.gdt-scan-extra{display:flex;flex-direction:column;gap:2px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--dsw-alias-border-l1)}',
+        '.gdt-scan-extra-title{padding:2px 6px;font-size:11px;color:var(--dsw-alias-label-tertiary)}',
+        '.gdt-scan-empty{display:flex;flex-direction:column;gap:5px;padding:16px 12px;margin:2px 0}',
+        '.gdt-scan-empty-title{font-size:12.5px;font-weight:600;color:var(--dsw-alias-label-secondary)}',
+        '.gdt-scan-empty-hint{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-tertiary)}',
         '.gdt-select{height:24px;border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;padding:0 4px;max-width:180px}',
         '.gdt-split{display:flex;flex-direction:column;min-height:0;flex:1}',
         '.gdt-files{max-height:38%;overflow:auto;border-bottom:1px solid var(--dsw-alias-border-l1);padding:2px 6px 6px}',
@@ -3124,6 +3192,12 @@ window.__ModuleLoader__.load({
       const [repoInput, setRepoInput] = React.useState('')
       const [repoBusy, setRepoBusy] = React.useState(false)
       const [repoError, setRepoError] = React.useState(null)
+      // Recursive repository discovery for the repository menu (cached on the Host).
+      const [repoScan, setRepoScan] = React.useState(null)
+      const [repoScanBusy, setRepoScanBusy] = React.useState(false)
+      const [repoScanError, setRepoScanError] = React.useState(null)
+      const repoScanTicket = React.useRef(0)
+      const repoScanStamp = React.useRef(-1)
       const [fileView, setFileView] = React.useState('list')
       const [expandedDirs, setExpandedDirs] = React.useState({})
       const [fileScrollTop, setFileScrollTop] = React.useState(0)
@@ -4181,10 +4255,55 @@ window.__ModuleLoader__.load({
         }
       }
 
+      /**
+       * Load the recursive repository scan for this session directory.
+       * `force` asks the Host to drop its cache (manual refresh); otherwise the
+       * Host answers from cache while the root/depth/config key still matches.
+       */
+      const loadRepositoryScan = async (force) => {
+        if (sessionId === undefined) return
+        const ticket = repoScanTicket.current + 1
+        repoScanTicket.current = ticket
+        setRepoScanBusy(true)
+        setRepoScanError(null)
+        try {
+          const value = await callApi('repositoryScan', { sessionId, refresh: force === true })
+          if (ticket !== repoScanTicket.current) return
+          setRepoScan(value)
+          repoScanStamp.current = reloadTick
+        } catch (thrown) {
+          if (ticket !== repoScanTicket.current) return
+          setRepoScanError({ code: thrown.code, message: thrown.message })
+        } finally {
+          if (ticket === repoScanTicket.current) setRepoScanBusy(false)
+        }
+      }
+
+      /** Open (register and activate) a repository discovered by the scan. */
+      const openScannedRepository = async (repo) => {
+        if (repoBusy) return
+        setRepoBusy(true)
+        setRepoError(null)
+        try {
+          const value = await callApi('repositorySelect', { sessionId, path: repo.path })
+          setRepositoryEntries(Array.isArray(value.repositories) ? value.repositories : [])
+          setRepoMenu(null)
+          setSelected(null)
+          reload()
+          notifyRepoChanged(sessionId)
+        } catch (thrown) {
+          setRepoError({ code: thrown.code, message: thrown.message })
+        } finally {
+          setRepoBusy(false)
+        }
+      }
+
       const openRepositoryMenu = (event) => {
         const rect = event.currentTarget.getBoundingClientRect()
         setRepoError(null)
         setRepoMenu({ mode: 'repository', left: rect.left, top: rect.bottom + 6 })
+        // Reuse the Host's 30s cache unless repository state moved since the last scan.
+        void loadRepositoryScan(repoScanStamp.current !== reloadTick)
       }
 
       /** Low-frequency remote actions live behind this toolbar menu. */
@@ -5353,6 +5472,140 @@ window.__ModuleLoader__.load({
         options.hint === undefined || options.hint === '' ? null : h('span', { className: 'gdt-popup-hint' }, options.hint))
       }
 
+      /** Repository panel: discovered repositories, registered extras, and manual add. */
+      const repoPathKey = (value) => String(value ?? '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+      const scanList = repoScan === null ? [] : repoScan.repositories ?? []
+      const scannedPaths = new Set(scanList.map((repo) => repoPathKey(repo.path)))
+      const registeredByPath = new Map((repositoryEntries ?? []).map((entry) => [repoPathKey(entry.path), entry]))
+      const extraRegistered = (repositoryEntries ?? []).filter((entry) => !scannedPaths.has(repoPathKey(entry.path)))
+      const repositoryPanel = h('div', { className: 'gdt-popup-body gdt-repo-panel' },
+        h('div', { className: 'gdt-scan-head' },
+          h('span', { className: 'gdt-popup-title' }, t('repo.title')),
+          h('button', {
+            type: 'button',
+            className: 'gdt-btn',
+            disabled: repoScanBusy,
+            title: t('repo.scanRefresh'),
+            onClick: () => void loadRepositoryScan(true),
+          }, repoScanBusy ? h('span', { className: 'gdt-spinner' }) : h(RefreshIcon, { size: 12 }), t('tab.refresh'))),
+        h('div', { className: 'gdt-scan-meta', title: repoScan === null ? undefined : repoScan.root },
+          h('span', { className: 'gdt-scan-root' },
+            t('repo.scanRoot') + ': ' + (repoScan === null ? t('repo.scanRootPending') : repoScan.root)),
+          repoScan === null
+            ? null
+            : h('span', { className: 'gdt-scan-count' },
+              t('repo.scanSummary', { n: scanList.length, depth: repoScan.config.maxDepth, ms: repoScan.elapsedMs ?? 0 }),
+              repoScan.cache !== null && repoScan.cache !== undefined && repoScan.cache.hit === true ? ' · ' + t('repo.scanCached') : '',
+              Array.isArray(repoScan.denied) && repoScan.denied.length > 0 ? ' · ' + t('repo.scanDenied', { n: repoScan.denied.length }) : '')),
+        repoScanError !== null
+          ? h('div', { className: 'gdt-error', role: 'alert' }, errorText(repoScanError))
+          : repoScanBusy && repoScan === null
+            ? h('div', { className: 'gdt-scan-status' }, h('span', { className: 'gdt-spinner' }), h('span', null, t('repo.scanning')))
+            : repoScan === null
+              ? h('div', { className: 'gdt-note' }, t('panel.loading'))
+              : scanList.length === 0 && extraRegistered.length === 0
+                ? h('div', { className: 'gdt-adv-empty gdt-scan-empty' },
+                  h('div', { className: 'gdt-scan-empty-title' }, t('repo.scanEmpty')),
+                  h('div', { className: 'gdt-scan-empty-hint' }, t('repo.scanEmptyHint', { depth: repoScan.config.maxDepth })))
+                : h('div', { className: 'gdt-scan-list' },
+                  scanList.map((repo) => {
+                    const registered = registeredByPath.get(repoPathKey(repo.path))
+                    return h('div', {
+                      key: repo.path,
+                      className: 'gdt-popup-row gdt-scan-row',
+                      role: 'button',
+                      tabIndex: 0,
+                      'data-active': repo.active === true ? 'true' : 'false',
+                      title: repo.path,
+                      onClick: () => void openScannedRepository(repo),
+                      onKeyDown: (event) => {
+                        if (event.key !== 'Enter' && event.key !== ' ') return
+                        event.preventDefault()
+                        void openScannedRepository(repo)
+                      },
+                    },
+                    h('span', { className: 'gdt-scan-name' }, repo.name),
+                    h('span', { className: 'gdt-scan-rel' }, repo.relative === '.' ? t('repo.scanRootRepo') : repo.relative),
+                    typeof repo.branch === 'string' && repo.branch !== ''
+                      ? h('span', { className: 'gdt-scan-branch', title: t('repo.branch') + ': ' + repo.branch }, h(BranchIcon, { size: 11 }), repo.branch)
+                      : null,
+                    repo.active === true ? h('span', { className: 'gdt-scan-check', 'aria-label': t('repo.active') }, '✓') : null,
+                    registered === undefined
+                      ? null
+                      : h('button', {
+                        type: 'button',
+                        className: 'gdt-btn gdt-scan-remove',
+                        title: t('repo.remove'),
+                        onClick: (event) => {
+                          event.stopPropagation()
+                          void removeRepositoryEntry(registered)
+                        },
+                      }, '×'))
+                  }),
+                  extraRegistered.length === 0
+                    ? null
+                    : h('div', { className: 'gdt-scan-extra' },
+                      h('div', { className: 'gdt-scan-extra-title' }, t('repo.registeredOutside')),
+                      extraRegistered.map((entry) => h('div', {
+                        key: entry.id,
+                        className: 'gdt-popup-row gdt-scan-row',
+                        role: 'button',
+                        tabIndex: 0,
+                        'data-active': entry.active === true ? 'true' : 'false',
+                        title: entry.path,
+                        onClick: () => void selectRepositoryEntry(entry),
+                        onKeyDown: (event) => {
+                          if (event.key !== 'Enter' && event.key !== ' ') return
+                          event.preventDefault()
+                          void selectRepositoryEntry(entry)
+                        },
+                      },
+                      h('span', { className: 'gdt-scan-name' }, entry.name),
+                      h('span', { className: 'gdt-scan-rel' }, entry.path),
+                      entry.active === true ? h('span', { className: 'gdt-scan-check', 'aria-label': t('repo.active') }, '✓') : null,
+                      h('button', {
+                        type: 'button',
+                        className: 'gdt-btn gdt-scan-remove',
+                        title: t('repo.remove'),
+                        onClick: (event) => {
+                          event.stopPropagation()
+                          void removeRepositoryEntry(entry)
+                        },
+                      }, '×'))))),
+        h('div', { className: 'gdt-popup-sep' }),
+        h('div', {
+          className: 'gdt-popup-row',
+          role: 'button',
+          tabIndex: 0,
+          onClick: () => void useSessionRepository(),
+          onKeyDown: (event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return
+            event.preventDefault()
+            void useSessionRepository()
+          },
+        }, t('repo.session')),
+        h('div', { className: 'gdt-popup-add' },
+          h('input', {
+            className: 'gdt-input',
+            placeholder: t('repo.addPlaceholder'),
+            value: repoInput,
+            spellCheck: false,
+            onChange: (event) => setRepoInput(event.target.value),
+            onKeyDown: (event) => {
+              if (event.key !== 'Enter') return
+              event.preventDefault()
+              void addRepositoryPath()
+            },
+          }),
+          h('button', {
+            type: 'button',
+            className: 'gdt-btn',
+            disabled: repoBusy || repoInput.trim() === '',
+            onClick: () => void addRepositoryPath(),
+          }, t('repo.add'))),
+        repoError === null ? null : h('div', { className: 'gdt-error' }, errorText(repoError)))
+
+
       /** One button in the Advanced Git grid. */
       const advButton = (options) => h('button', {
         key: options.key,
@@ -5441,75 +5694,14 @@ window.__ModuleLoader__.load({
 
       const menuPopup = repoMenu === null ? null : h('div', {
         ref: popupRef,
-        className: repoMenu.mode === 'more' ? 'gdt-popup gdt-popup-narrow' : repoMenu.mode === 'advanced' ? 'gdt-popup gdt-popup-adv' : 'gdt-popup',
+        className: repoMenu.mode === 'more' ? 'gdt-popup gdt-popup-narrow' : repoMenu.mode === 'advanced' ? 'gdt-popup gdt-popup-adv' : repoMenu.mode === 'repository' ? 'gdt-popup gdt-popup-repo' : 'gdt-popup',
         style: {
-          left: `${Math.max(8, Math.min(repoMenu.left, (typeof window === 'undefined' ? 0 : window.innerWidth) - (repoMenu.mode === 'more' ? 288 : repoMenu.mode === 'advanced' ? 408 : 360)))}px`,
+          left: `${Math.max(8, Math.min(repoMenu.left, (typeof window === 'undefined' ? 0 : window.innerWidth) - (repoMenu.mode === 'more' ? 288 : repoMenu.mode === 'advanced' ? 408 : repoMenu.mode === 'repository' ? 448 : 360)))}px`,
           top: `${Math.max(8, Math.min(repoMenu.top, (typeof window === 'undefined' ? 0 : window.innerHeight) - 340))}px`,
         },
       },
       repoMenu.mode === 'repository'
-        ? h('div', { className: 'gdt-popup-body' },
-          h('div', { className: 'gdt-popup-title' }, t('repo.title')),
-          repositoryEntries === null
-            ? h('div', { className: 'gdt-note' }, t('panel.loading'))
-            : repositoryEntries.length === 0
-              ? h('div', { className: 'gdt-note' }, t('repo.empty'))
-              : repositoryEntries.map((entry) => h('div', {
-                key: entry.id,
-                className: 'gdt-popup-row',
-                'data-active': entry.active ? 'true' : 'false',
-                title: entry.path,
-                role: 'button',
-                tabIndex: 0,
-                onClick: () => void selectRepositoryEntry(entry),
-                onKeyDown: (event) => {
-                  if (event.key !== 'Enter' && event.key !== ' ') return
-                  event.preventDefault()
-                  void selectRepositoryEntry(entry)
-                },
-              },
-              h('span', { className: 'gdt-path' }, entry.name),
-              h('span', { className: 'gdt-popup-sub' }, entry.exists === true ? entry.path : `${entry.path} (missing)`),
-              h('button', {
-                type: 'button',
-                className: 'gdt-btn',
-                onClick: (event) => {
-                  event.stopPropagation()
-                  void removeRepositoryEntry(entry)
-                },
-              }, t('repo.remove')))),
-          h('div', { className: 'gdt-popup-sep' }),
-          h('div', {
-            className: 'gdt-popup-row',
-            role: 'button',
-            tabIndex: 0,
-            onClick: () => void useSessionRepository(),
-            onKeyDown: (event) => {
-              if (event.key !== 'Enter' && event.key !== ' ') return
-              event.preventDefault()
-              void useSessionRepository()
-            },
-          }, t('repo.session')),
-          h('div', { className: 'gdt-popup-add' },
-            h('input', {
-              className: 'gdt-input',
-              placeholder: t('repo.addPlaceholder'),
-              value: repoInput,
-              spellCheck: false,
-              onChange: (event) => setRepoInput(event.target.value),
-              onKeyDown: (event) => {
-                if (event.key !== 'Enter') return
-                event.preventDefault()
-                void addRepositoryPath()
-              },
-            }),
-            h('button', {
-              type: 'button',
-              className: 'gdt-btn',
-              disabled: repoBusy || repoInput.trim() === '',
-              onClick: () => void addRepositoryPath(),
-            }, t('repo.add'))),
-          repoError === null ? null : h('div', { className: 'gdt-error' }, errorText(repoError)))
+        ? repositoryPanel
         : repoMenu.mode === 'more'
           ? h('div', { className: 'gdt-popup-body' },
             h('div', { className: 'gdt-popup-title' }, t('more.title')),

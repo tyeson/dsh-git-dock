@@ -143,6 +143,7 @@ already targets (no removed React APIs, refs passed as props).
 | A4 | History tab, commit detail, branch compare, rename/delete, rebase/cherry-pick, stash, tags, revert/reset | delivered |
 | A5 | One-click conflict handoff to the live agent, conflict list with fixed-height scrolling | delivered |
 | A6 | Commit-message history browsing in the box (↑/↓/Enter/Esc), inline model & effort picker | delivered |
+| A7 | Repository discovery: recursive scan (depth 4, ignore list, symlink & permission safe), relative path + branch list, 30 s cached with manual refresh | delivered |
 
 ## Model tool
 

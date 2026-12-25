@@ -15,7 +15,7 @@
  */
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { appendFile, mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { appendFile, lstat, mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 
@@ -2565,6 +2565,7 @@ async function addRepository(sessionId, candidate, signal) {
   }
   await saveRepositoryEntries(entries)
   if (sessionId !== undefined && sessionId !== null) activeRepoBySession.set(sessionId, validated.path)
+  invalidateRepositoryScanCache()
   const repositories = await listRepositories(sessionId)
   return { repository: repositories.find((entry) => entry.id === validated.id) ?? null, repositories }
 }
@@ -2590,6 +2591,7 @@ async function selectRepository(sessionId, idOrPath, signal) {
     entries.push({ id: validated.id, path: validated.path, name: basename(validated.path), createdAt: now, lastOpenedAt: now })
   }
   await saveRepositoryEntries(entries)
+  invalidateRepositoryScanCache()
   const repositories = await listRepositories(sessionId)
   return { repository: repositories.find((entry) => entry.id === validated.id) ?? null, repositories }
 }
@@ -2601,7 +2603,276 @@ async function removeRepository(sessionId, id) {
   if (next.length !== entries.length) await saveRepositoryEntries(next)
   const active = activeRepoBySession.get(sessionId)
   if (active !== undefined && next.every((entry) => entry.path !== active)) activeRepoBySession.delete(sessionId)
+  invalidateRepositoryScanCache()
   return { repositories: await listRepositories(sessionId) }
+}
+
+// ── Repository discovery: recursive scan with caching ───────────────────────
+
+/**
+ * Defaults for the recursive Git-repository scan.
+ *
+ * Overridable through `<DSH_HOME>/dsh-git-dock/scan-config.json`
+ * (`{ "maxDepth": 4, "ignoreDirs": [...], "cacheTtlMs": 30000 }`) or the
+ * `DSH_GIT_DOCK_SCAN_DEPTH`, `DSH_GIT_DOCK_SCAN_IGNORE` (comma separated) and
+ * `DSH_GIT_DOCK_SCAN_TTL_MS` environment variables. The cache key carries the
+ * scan root, depth, and ignore list, so a config change never reuses an older
+ * result.
+ */
+export const REPOSITORY_SCAN_DEFAULTS = Object.freeze({
+  maxDepth: 4,
+  ignoreDirs: Object.freeze([
+    'node_modules', '.git', 'dist', 'build', 'out', 'target', 'coverage',
+    '.next', '.nuxt', '.turbo', '.cache', 'vendor', 'venv', '.venv',
+    '__pycache__', '.idea', '.vscode',
+  ]),
+  cacheTtlMs: 30_000,
+})
+
+/** Path of the optional scan configuration file. */
+function repositoryScanConfigPath() {
+  return join(dshHomePath(), 'dsh-git-dock', 'scan-config.json')
+}
+
+/** Scan-result cache: key (root + depth + ignore list) → { expiresAt, value }. */
+const repositoryScanCache = new Map()
+
+/** Drop every cached scan (manual refresh, registry change, or a git write). */
+function invalidateRepositoryScanCache() {
+  repositoryScanCache.clear()
+}
+
+/** Effective scan settings: defaults, then the optional config file, then env. */
+async function loadRepositoryScanConfig() {
+  const fallback = REPOSITORY_SCAN_DEFAULTS
+  const config = { maxDepth: fallback.maxDepth, ignoreDirs: [...fallback.ignoreDirs], cacheTtlMs: fallback.cacheTtlMs }
+  try {
+    const text = await readFile(repositoryScanConfigPath(), 'utf8')
+    const raw = JSON.parse(text)
+    if (raw !== null && typeof raw === 'object') {
+      if (Number.isInteger(raw.maxDepth) && raw.maxDepth >= 0 && raw.maxDepth <= 8) config.maxDepth = raw.maxDepth
+      if (Number.isFinite(raw.cacheTtlMs) && raw.cacheTtlMs >= 0 && raw.cacheTtlMs <= 600_000) config.cacheTtlMs = Math.floor(raw.cacheTtlMs)
+      if (Array.isArray(raw.ignoreDirs)) {
+        const dirs = raw.ignoreDirs.filter((name) => typeof name === 'string' && name.trim() !== '').map((name) => name.trim())
+        if (dirs.length > 0) config.ignoreDirs = [...new Set(dirs)]
+      }
+    }
+  } catch (error) {
+    if (error?.code !== 'ENOENT') {
+      console.warn(`[dsh-git-dock] scan-config.json could not be read, using defaults: ${error?.message ?? error}`)
+    }
+  }
+  const envDepth = Number(process.env.DSH_GIT_DOCK_SCAN_DEPTH)
+  if (Number.isInteger(envDepth) && envDepth >= 0 && envDepth <= 8) config.maxDepth = envDepth
+  const envTtl = Number(process.env.DSH_GIT_DOCK_SCAN_TTL_MS)
+  if (Number.isFinite(envTtl) && envTtl >= 0 && envTtl <= 600_000) config.cacheTtlMs = Math.floor(envTtl)
+  const envIgnore = process.env.DSH_GIT_DOCK_SCAN_IGNORE
+  if (typeof envIgnore === 'string' && envIgnore.trim() !== '') {
+    config.ignoreDirs = [...new Set(envIgnore.split(',').map((name) => name.trim()).filter((name) => name !== ''))]
+  }
+  return config
+}
+
+/** Cache key: the scan root and the scan configuration that produced a result. */
+function repositoryScanCacheKey(root, config) {
+  return JSON.stringify([root, config.maxDepth, config.ignoreDirs, config.cacheTtlMs])
+}
+
+/** Current branch of one discovered repository: branch name, `@sha`, or null. */
+async function readRepositoryBranch(repoRoot, signal) {
+  try {
+    const branch = await gitText(repoRoot, ['symbolic-ref', '--short', 'HEAD'], { signal, timeoutMs: 5_000 })
+    if (branch !== '') return branch
+  } catch {
+    // Detached HEAD (or an unborn branch with no commits): fall through.
+  }
+  try {
+    const sha = await gitText(repoRoot, ['rev-parse', '--short', 'HEAD'], { signal, timeoutMs: 5_000 })
+    if (sha !== '') return `@${sha}`
+  } catch {
+    // An empty repository has no commit to name.
+  }
+  return null
+}
+
+/**
+ * Recursively discover Git repositories under `root`.
+ *
+ * The walk is breadth-first and yields to the event loop every few
+ * directories so a large tree does not block other requests. A directory that
+ * carries a `.git` entry (directory, or file for linked worktrees) is reported
+ * and never descended into, so nested repositories are not listed twice.
+ * Symbolic links are skipped (no cycles), ignored directory names are pruned,
+ * and an unreadable directory is logged and skipped instead of failing the
+ * scan.
+ *
+ * @param {string} root - canonical scan root (the session working directory).
+ * @param {{ maxDepth: number, ignoreDirs: string[] }} options - effective scan settings.
+ * @param {{ signal?: AbortSignal }} [context] - cancellation.
+ * @returns {Promise<{ root: string, maxDepth: number, ignoreDirs: string[],
+ *   repositories: Array<{ path: string, name: string, relative: string, branch: string|null }>,
+ *   denied: string[], visited: number }>} sorted discovery result.
+ */
+async function scanGitRepositories(root, options, context) {
+  const signal = context === undefined ? undefined : context.signal
+  const ignore = new Set((options.ignoreDirs ?? []).map((name) => String(name).toLowerCase()))
+  const repositories = []
+  const denied = []
+  const queue = [{ dir: root, depth: 0, relative: '' }]
+  let visited = 0
+
+  while (queue.length > 0) {
+    if (signal !== undefined && signal.aborted) {
+      throw new ApiError('aborted', 'the repository scan was cancelled', 499)
+    }
+    const current = queue.shift()
+    visited += 1
+
+    const gitMarker = join(current.dir, '.git')
+    let isRepo = false
+    try {
+      await lstat(gitMarker)
+      isRepo = true
+    } catch (error) {
+      // No `.git` entry: an ordinary directory, keep walking. EACCES here is
+      // handled by the directory read below.
+      if (error?.code !== 'ENOENT' && error?.code !== 'ENOTDIR' && error?.code !== 'EACCES' && error?.code !== 'EPERM') {
+        console.warn(`[dsh-git-dock] repository scan could not inspect ${gitMarker}: ${error?.message ?? error}`)
+      }
+    }
+    if (isRepo) {
+      repositories.push({
+        path: current.dir,
+        name: basename(current.dir),
+        relative: current.relative === '' ? '.' : current.relative,
+        branch: await readRepositoryBranch(current.dir, signal),
+      })
+      // A repository's own subdirectories are never scanned for more repos.
+      continue
+    }
+    if (current.depth >= options.maxDepth) continue
+
+    let entries
+    try {
+      entries = await readdir(current.dir, { withFileTypes: true })
+    } catch (error) {
+      if (error?.code === 'EACCES' || error?.code === 'EPERM') {
+        const label = current.relative === '' ? '.' : current.relative
+        denied.push(label)
+        console.warn(`[dsh-git-dock] repository scan skipped unreadable directory: ${current.dir} (${error.code})`)
+      } else if (error?.code !== 'ENOENT' && error?.code !== 'ENOTDIR') {
+        console.warn(`[dsh-git-dock] repository scan skipped directory ${current.dir}: ${error?.message ?? error}`)
+      }
+      continue
+    }
+
+    const children = entries
+      .filter((entry) => entry.isDirectory() && !entry.isSymbolicLink() && !ignore.has(entry.name.toLowerCase()))
+      .map((entry) => entry.name)
+      .sort((left, right) => left.localeCompare(right))
+    for (const name of children) {
+      queue.push({
+        dir: join(current.dir, name),
+        depth: current.depth + 1,
+        relative: current.relative === '' ? name : `${current.relative}/${name}`,
+      })
+    }
+    if (visited % 20 === 0) await new Promise((resolve) => setImmediate(resolve))
+  }
+
+  repositories.sort((left, right) => left.relative.localeCompare(right.relative))
+  return {
+    root,
+    maxDepth: options.maxDepth,
+    ignoreDirs: [...(options.ignoreDirs ?? [])],
+    repositories,
+    denied,
+    visited,
+  }
+}
+
+/**
+ * Scan (with cache) the session working directory for Git repositories and
+ * annotate each hit with its registry/active state.
+ *
+ * @param {import('@deepseek-ai/cordis').Context} ctx - plugin context.
+ * @param {{ sessionId: string, refresh?: boolean }} body - request body.
+ * @param {AbortSignal} [signal] - cancellation.
+ * @returns {Promise<object>} scan result with cache/config metadata.
+ */
+async function scanRepositoriesForSession(ctx, body, signal) {
+  const { cwd } = resolveSessionCwd(ctx, body.sessionId)
+  let root
+  try {
+    root = await realpath(cwd)
+  } catch (error) {
+    throw new ApiError('not-directory', `the session directory is unavailable: ${cwd}`, 400, { cwd, detail: error?.message ?? String(error) })
+  }
+  const info = await stat(root).catch(() => null)
+  if (info === null || info.isDirectory() !== true) {
+    throw new ApiError('not-directory', `the session directory is not a directory: ${root}`, 400, { root })
+  }
+
+  const config = await loadRepositoryScanConfig()
+  const key = repositoryScanCacheKey(root, config)
+  const now = Date.now()
+  if (body.refresh === true) repositoryScanCache.clear()
+  const cached = repositoryScanCache.get(key)
+  let scanned
+  let cachedHit = false
+  if (body.refresh !== true && cached !== undefined && cached.expiresAt > now) {
+    scanned = cached.value
+    cachedHit = true
+  } else {
+    const startedAt = Date.now()
+    const result = await scanGitRepositories(root, config, { signal })
+    scanned = { ...result, scannedAt: Date.now(), elapsedMs: Date.now() - startedAt }
+    if (config.cacheTtlMs > 0) {
+      repositoryScanCache.set(key, { expiresAt: Date.now() + config.cacheTtlMs, value: scanned })
+    } else {
+      repositoryScanCache.delete(key)
+    }
+  }
+
+  const entries = await loadRepositoryEntries()
+  // Registry paths come from `git rev-parse --show-toplevel`, which uses forward
+  // slashes on Windows; canonicalize both sides so the scan rows can be matched.
+  const registeredByPath = new Map()
+  for (const entry of entries) {
+    let canonical = entry.path
+    try {
+      canonical = await realpath(entry.path)
+    } catch {
+      // A missing registered directory keeps its stored path.
+    }
+    registeredByPath.set(canonical, entry)
+    if (canonical !== entry.path) registeredByPath.set(entry.path, entry)
+  }
+  const activePath = activeRepoBySession.get(body.sessionId)
+  let activeCanonical = activePath
+  if (activePath !== undefined) {
+    try {
+      activeCanonical = await realpath(activePath)
+    } catch {
+      activeCanonical = activePath
+    }
+  }
+  const repositories = scanned.repositories.map((repo) => {
+    const registered = registeredByPath.get(repo.path)
+    const isActive = activeCanonical === undefined ? repo.path === root : activeCanonical === repo.path
+    return {
+      ...repo,
+      registered: registered !== undefined,
+      repositoryId: registered === undefined ? null : registered.id,
+      active: isActive === true,
+    }
+  })
+  return {
+    ...scanned,
+    repositories,
+    cache: { hit: cachedHit, ttlMs: config.cacheTtlMs, entries: repositoryScanCache.size },
+    config: { maxDepth: config.maxDepth, ignoreDirs: config.ignoreDirs, cacheTtlMs: config.cacheTtlMs },
+  }
 }
 
 /** Parse `git remote -v` output into remote rows. */
@@ -3576,6 +3847,9 @@ function withRepoLock(key, operation) {
   writeChains.set(key, guard)
   void guard.then(() => {
     if (writeChains.get(key) === guard) writeChains.delete(key)
+    // Any git write may change a branch name or repository existence, so the
+    // cached discovery result is no longer trustworthy.
+    invalidateRepositoryScanCache()
   })
   return run
 }
@@ -3996,6 +4270,11 @@ const API = {
     return { repositories: await listRepositories(body.sessionId) }
   },
 
+  /** Recursively discover Git repositories under the session directory (cached). */
+  async repositoryScan(ctx, body, signal) {
+    return scanRepositoriesForSession(ctx, body, signal)
+  },
+
   /** Register one repository path and make it active for this session. */
   async repositoryAdd(ctx, body, signal) {
     return addRepository(body.sessionId, body.path, signal)
@@ -4035,6 +4314,7 @@ const API = {
   /** Drop the registry override and go back to the session's own directory. */
   async repositorySession(ctx, body, signal) {
     activeRepoBySession.delete(body.sessionId)
+    invalidateRepositoryScanCache()
     return { repo: await readRepoState(ctx, body.sessionId, signal), repositories: await listRepositories(body.sessionId) }
   },
 }

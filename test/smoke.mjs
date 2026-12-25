@@ -9,7 +9,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -779,6 +779,102 @@ const rebaseTarget = unwrap(await callApi(handler, 'rebase', { sessionId: SESSIO
 check('rebase completes when clean', rebaseTarget.repo.operation === 'none', rebaseTarget.repo.operation)
 const continueWithoutSequence = await callApi(handler, 'sequenceContinue', { sessionId: SESSION })
 check('continue refuses without a sequence', continueWithoutSequence.status === 409 && continueWithoutSequence.body.error.code === 'no-operation', continueWithoutSequence.body)
+
+console.log('repository scan (recursive, cached)')
+const scanRoot = mkdtempSync(join(tmpdir(), 'dgd-scan-'))
+const outsideRepo = mkdtempSync(join(tmpdir(), 'dgd-scan-out-'))
+function initRepoAt(dir, branch) {
+  mkdirSync(dir, { recursive: true })
+  git(dir, 'init', '-q', '-b', 'main')
+  git(dir, 'config', 'user.email', 'scan@test.local')
+  git(dir, 'config', 'user.name', 'scan')
+  writeFileSync(join(dir, 'f.txt'), 'x\n')
+  git(dir, 'add', 'f.txt')
+  git(dir, 'commit', '-qm', 'scan init')
+  if (branch !== undefined) git(dir, 'switch', '-qc', branch)
+  return dir
+}
+const scanAlpha = initRepoAt(join(scanRoot, 'alpha'))
+const scanBeta = initRepoAt(join(scanRoot, 'team', 'beta'), 'feature-scan')
+initRepoAt(join(scanRoot, 'team', 'deep', 'gamma'))
+initRepoAt(join(scanRoot, 'l1', 'l2', 'l3', 'repo-d4'))
+initRepoAt(join(scanRoot, 'l1', 'l2', 'l3', 'l4', 'repo-d5'))
+const scanParent = initRepoAt(join(scanRoot, 'parent-repo'))
+initRepoAt(join(scanParent, 'inner-repo'))
+initRepoAt(join(scanRoot, 'node_modules', 'nested-repo'))
+initRepoAt(outsideRepo)
+let linkCreated = false
+try {
+  symlinkSync(outsideRepo, join(scanRoot, 'link-out'), 'junction')
+  linkCreated = true
+} catch {
+  linkCreated = false
+}
+const scanEnv = makeContext(scanRoot, { running: false })
+plugin.apply(scanEnv.ctx)
+const scanRoute = [...scanEnv.handlers.keys()].find((path) => path.startsWith('/plugins/dsh-git-dock/api'))
+const scanHandler = scanEnv.handlers.get(scanRoute)
+
+const scanFirst = unwrap(await callApi(scanHandler, 'repositoryScan', { sessionId: SESSION }))
+const scanRelatives = scanFirst.repositories.map((repo) => repo.relative)
+check('scan finds repos recursively, sorted by relative path',
+  JSON.stringify(scanRelatives) === JSON.stringify(['alpha', 'l1/l2/l3/repo-d4', 'parent-repo', 'team/beta', 'team/deep/gamma']),
+  scanRelatives)
+check('scan reports the canonical scan root', scanFirst.root === realpathSync(scanRoot), scanFirst.root)
+check('scan reports branch names', scanFirst.repositories.find((r) => r.relative === 'team/beta')?.branch === 'feature-scan'
+  && scanFirst.repositories.find((r) => r.relative === 'alpha')?.branch === 'main', scanFirst.repositories)
+check('scan stops at a repository (nested repo not listed)', scanFirst.repositories.every((r) => r.relative !== 'parent-repo/inner-repo'), scanRelatives)
+check('scan skips ignored directories', scanFirst.repositories.every((r) => !r.relative.includes('node_modules')), scanRelatives)
+check('scan respects the depth limit (depth 4 in, depth 5 out)',
+  scanRelatives.includes('l1/l2/l3/repo-d4') && !scanRelatives.includes('l1/l2/l3/l4/repo-d5'), scanRelatives)
+check('scan skips symlinked directories', linkCreated === false || scanFirst.repositories.every((r) => !r.relative.includes('link-out')), scanRelatives)
+check('first scan is not cached and uses the 30s default TTL',
+  scanFirst.cache.hit === false && scanFirst.cache.ttlMs === 30000 && scanFirst.config.maxDepth === 4, scanFirst.cache)
+const scanSecond = unwrap(await callApi(scanHandler, 'repositoryScan', { sessionId: SESSION }))
+check('second scan is served from cache', scanSecond.cache.hit === true, scanSecond.cache)
+const scanRefreshed = unwrap(await callApi(scanHandler, 'repositoryScan', { sessionId: SESSION, refresh: true }))
+check('manual refresh clears the cache and rescans', scanRefreshed.cache.hit === false && scanRefreshed.cache.entries === 1, scanRefreshed.cache)
+
+// Registry changes and git writes must invalidate the cached scan.
+unwrap(await callApi(scanHandler, 'repositoryAdd', { sessionId: SESSION, path: scanAlpha }))
+const scanAfterAdd = unwrap(await callApi(scanHandler, 'repositoryScan', { sessionId: SESSION }))
+check('adding a repository invalidates the scan cache', scanAfterAdd.cache.hit === false, scanAfterAdd.cache)
+const scanLookupAfterAdd = unwrap(await callApi(scanHandler, 'repositoryScan', { sessionId: SESSION, refresh: true }))
+check('registered repo is annotated in the scan', scanLookupAfterAdd.repositories.find((r) => r.relative === 'alpha')?.registered === true,
+  scanLookupAfterAdd.repositories)
+git(scanAlpha, 'branch', 'scan-alt')
+unwrap(await callApi(scanHandler, 'switch', {
+  sessionId: SESSION, branch: 'scan-alt', expectHead: git(scanAlpha, 'rev-parse', 'HEAD').trim(), confirmed: true,
+}))
+const scanAfterSwitch = unwrap(await callApi(scanHandler, 'repositoryScan', { sessionId: SESSION }))
+check('a git write invalidates the scan cache', scanAfterSwitch.cache.hit === false, scanAfterSwitch.cache)
+check('rescan shows the new branch', scanAfterSwitch.repositories.find((r) => r.relative === 'alpha')?.branch === 'scan-alt',
+  scanAfterSwitch.repositories)
+check('rescan marks the active repository', scanAfterSwitch.repositories.find((r) => r.relative === 'alpha')?.active === true,
+  scanAfterSwitch.repositories)
+const alphaId = scanAfterSwitch.repositories.find((r) => r.relative === 'alpha')?.repositoryId
+unwrap(await callApi(scanHandler, 'repositoryRemove', { sessionId: SESSION, repositoryId: alphaId }))
+const scanAfterRemove = unwrap(await callApi(scanHandler, 'repositoryScan', { sessionId: SESSION }))
+check('removing a repository invalidates the scan cache', scanAfterRemove.cache.hit === false, scanAfterRemove.cache)
+
+// Config changes the scan depth and is part of the cache key.
+mkdirSync(join(SMOKE_DSH_HOME, 'dsh-git-dock'), { recursive: true })
+writeFileSync(join(SMOKE_DSH_HOME, 'dsh-git-dock', 'scan-config.json'), JSON.stringify({ maxDepth: 1, ignoreDirs: ['node_modules', '.git'], cacheTtlMs: 30000 }))
+const scanShallow = unwrap(await callApi(scanHandler, 'repositoryScan', { sessionId: SESSION }))
+check('scan-config.json lowers the depth and changes the cache key',
+  scanShallow.config.maxDepth === 1 && scanShallow.cache.hit === false
+  && JSON.stringify(scanShallow.repositories.map((r) => r.relative)) === JSON.stringify(['alpha', 'parent-repo']),
+  { config: scanShallow.config, cache: scanShallow.cache, rel: scanShallow.repositories.map((r) => r.relative) })
+rmSync(join(SMOKE_DSH_HOME, 'dsh-git-dock', 'scan-config.json'), { force: true })
+process.env.DSH_GIT_DOCK_SCAN_TTL_MS = '0'
+const scanNoCacheA = unwrap(await callApi(scanHandler, 'repositoryScan', { sessionId: SESSION, refresh: true }))
+const scanNoCacheB = unwrap(await callApi(scanHandler, 'repositoryScan', { sessionId: SESSION }))
+check('a zero TTL disables caching', scanNoCacheA.cache.hit === false && scanNoCacheB.cache.hit === false && scanNoCacheB.cache.entries === 0,
+  { a: scanNoCacheA.cache, b: scanNoCacheB.cache })
+delete process.env.DSH_GIT_DOCK_SCAN_TTL_MS
+
+rmSync(scanRoot, { recursive: true, force: true })
+rmSync(outsideRepo, { recursive: true, force: true })
 
 rmSync(repoDir, { recursive: true, force: true })
 rmSync(plain, { recursive: true, force: true })
