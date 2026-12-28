@@ -113,20 +113,22 @@ Error codes the UI localizes: `not-repo`, `git-missing`, `session-not-found`,
 
 ## Compatibility
 
-Built and verified against DeepSeek Harness **0.3.0-rc.1** and re-verified on
-**0.3.0-rc.4**. The manifest declares `engines.dsh: ^0.3.0-rc.1` (which covers the
-0.3 line); 0.3 also moved the Web client to React 19, which this client half
-already targets (no removed React APIs, refs passed as props).
+Built and verified against DeepSeek Harness **0.4.0-rc.1** (earlier verified on
+0.3.0-rc.1 and 0.3.0-rc.4). The manifest declares `engines.dsh: ^0.4.0-rc.1`.
+0.3 moved the Web client to React 19, which this client half already targets (no
+removed React APIs, refs passed as props).
 
 - The right-sidebar tab type registers through `ctx.sidebarRightTabs` declared in
   the client `inject` list, with its body as the keyed
   `sidebar.right.pane.tab` registration under the same id.
 - The Host API route declares `auth: 'required'` (0.3's per-route admission) and
   keeps its own browser-trust fence as defense in depth.
-- Verified services on 0.3: `webServer.register`, `connection.admit`,
+- Verified services on 0.4.0-rc.1: `webServer.register`, `connection.admit`,
   `sessions.get`, `workingDirectory.get`, `agents.get` + `followup`,
   `agentDefaultModel.currentSelection`, `llm.listProviders` / `listModels` /
-  `stream`, and `tools.register`.
+  `stream`, and `tools.register`; client slots `conversation.composer.dock`,
+  `shell.overlay`, `sidebar.right.pane.tab` and `ctx.sidebarRightTabs` are
+  unchanged from 0.3.
 
 ## Roadmap
 

@@ -1,6 +1,6 @@
 {
   "name": "dsh-git-dock",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": false,
   "type": "module",
   "description": "Git branch dock for DeepSeek Harness: switch, review, commit, merge and sync from the composer",
@@ -58,7 +58,7 @@
     }
   },
   "engines": {
-    "dsh": "^0.3.0-rc.1",
+    "dsh": "^0.4.0-rc.1",
     "node": ">=20"
   }
 }

@@ -17,15 +17,24 @@
 
 所有偏离不影响方案的功能目标（P1–P3 日常 Git 工作流），只影响实现形态与交付工具链。
 
-## 兼容性记录（DSH 0.3.0-rc.1 / 0.3.0-rc.4）
+## 兼容性记录（DSH 0.3.0-rc.1 / 0.3.0-rc.4 / 0.4.0-rc.1）
 
-- 运行版本先后为 0.3.0-rc.1 与 0.3.0-rc.4；`engines.dsh` 为 `^0.3.0-rc.1`，两者均在范围内。
-  0.3.0-rc.4 上复查：Host 路由（未授权探测 401）、`git_branch` 工具、`conversation.composer.dock` 的 `git-dock` 均正常。
+- 运行版本先后为 0.3.0-rc.1、0.3.0-rc.4 与 0.4.0-rc.1；`engines.dsh` 现为 `^0.4.0-rc.1`
+  （0.1.2 起）。0.4.0-rc.1 升级后曾因旧的 `^0.3.0-rc.1` 被插件管理器判定不兼容而整包跳过
+  （`Plugin dsh-git-dock@0.1.1 is incompatible with dsh 0.4.0-rc.1: requirements {"engines.dsh":"^0.3.0-rc.1"}`），
+  表现为底部 chip、分支面板与「Git 变更」页签全部无入口；更新声明后插件立即重新组合并恢复。
+- 0.4 升级指南核对（v0.3.0-rc.4 → v0.4.0-alpha.1/2/3）：插件不使用 `ctx.agentLoop.create`
+  （仅 `agents.get` + `followup`）、不注入 `timer`（未用到 `std:timer`）、不使用关联服务键
+  （`connection:authentication` 等）、不监听 `ctx.on` 的布尔 `prepend`、不依赖 transcript 宽度变量
+  或 `session/search`，因此无需代码改动；`llm` 类型映射条目导入是类型层要求，纯 JS 插件不受影响。
+- 0.4.0-rc.1 实测：Host 路由（未授权探测 401）、`git_branch` 工具出现在工具表、
+  `conversation.composer.dock` 的 `git-dock`、`shell.overlay` 的 `git-dock-panel/merge/base/preview`、
+  `sidebar.right.pane.tab` 的 `dsh-git-dock:changes` 均 active；`sidebarRightTabs` 仍提供 tab 类型注册。
 - 客户端运行在 React 19：仅使用 `createElement` / 标准 hooks / `ref` as prop，无移除 API。
-- Host 路由增加 `auth: 'required'`，并复用 0.3 传入的已鉴权 Peer；原有 `connection` 信任围栏保留为兜底。
+- Host 路由增加 `auth: 'required'`，并复用 0.3+ 传入的已鉴权 Peer；原有 `connection` 信任围栏保留为兜底。
 - 实测通过：`webServer.register`（未授权探测返回 401 而非 404）、`tools.register`（`git_branch` 出现在工具表）、
   `sessions.get`、`workingDirectory.get`、`agents.get`/`followup`、`agentDefaultModel.currentSelection`、
   `llm.listProviders`/`listModels`/`stream`。
 - 客户端 Slot 实测：`conversation.composer.dock` 的 `git-dock` 与 `shell.overlay` 各面板在位，右侧栏 tab 类型注册成功（`sidebarRight.openTab` 可用）；
-  0.3 的 guide 卡片未列出扩展优先级（`priority: 'extension'`）类型，因此入口以底部 chip 与页签为准。
-- 回归：`node test/smoke.mjs` 全量通过（Host 行为，含工具栏合并/冲突动作背后的接口）；无头渲染夹具全部组件通过。
+  guide 卡片未列出扩展优先级（`priority: 'extension'`）类型，因此入口以底部 chip 与页签为准。
+- 回归：`node test/smoke.mjs` 全量通过（Host 行为，含扫描/缓存与工具栏合并、冲突动作背后的接口）；无头渲染夹具全部组件通过。
