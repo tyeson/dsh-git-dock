@@ -780,6 +780,95 @@ check('rebase completes when clean', rebaseTarget.repo.operation === 'none', reb
 const continueWithoutSequence = await callApi(handler, 'sequenceContinue', { sessionId: SESSION })
 check('continue refuses without a sequence', continueWithoutSequence.status === 409 && continueWithoutSequence.body.error.code === 'no-operation', continueWithoutSequence.body)
 
+console.log('branch delete (preview, safe, forced, protected, worktree)')
+const delRoot = mkdtempSync(join(tmpdir(), 'dgd-del-'))
+const delRepo = join(delRoot, 'repo')
+mkdirSync(delRepo, { recursive: true })
+git(delRepo, 'init', '-q', '-b', 'main')
+git(delRepo, 'config', 'user.email', 'del@test.local')
+git(delRepo, 'config', 'user.name', 'del')
+writeFileSync(join(delRepo, 'base.txt'), 'base\n')
+git(delRepo, 'add', 'base.txt')
+git(delRepo, 'commit', '-qm', 'base')
+git(delRepo, 'switch', '-qc', 'merged-branch')
+writeFileSync(join(delRepo, 'merged.txt'), 'merged\n')
+git(delRepo, 'add', 'merged.txt')
+git(delRepo, 'commit', '-qm', 'merged work')
+git(delRepo, 'switch', '-q', 'main')
+git(delRepo, 'merge', '--no-ff', '-qm', 'merge merged-branch', 'merged-branch')
+git(delRepo, 'switch', '-qc', 'unmerged-branch')
+writeFileSync(join(delRepo, 'unmerged.txt'), 'unmerged\n')
+git(delRepo, 'add', 'unmerged.txt')
+git(delRepo, 'commit', '-qm', 'unmerged work')
+const unmergedHead = git(delRepo, 'rev-parse', 'HEAD').trim()
+git(delRepo, 'switch', '-q', 'main')
+git(delRepo, 'branch', 'wt-branch')
+const wtDir = join(delRoot, 'wt')
+git(delRepo, 'worktree', 'add', '-q', wtDir, 'wt-branch')
+const delEnv = makeContext(delRepo, { running: false })
+plugin.apply(delEnv.ctx)
+const delRoute = [...delEnv.handlers.keys()].find((path) => path.startsWith('/plugins/dsh-git-dock/api'))
+const delHandler = delEnv.handlers.get(delRoute)
+
+const previewMerged = unwrap(await callApi(delHandler, 'branchDeletePreview', { sessionId: SESSION, name: 'merged-branch' })).branch
+check('preview: merged branch is merged with 0 ahead', previewMerged.merged === true && previewMerged.ahead === 0 && previewMerged.current === false, previewMerged)
+const previewUnmerged = unwrap(await callApi(delHandler, 'branchDeletePreview', { sessionId: SESSION, name: 'unmerged-branch' })).branch
+check('preview: unmerged branch reports ahead count and head', previewUnmerged.merged === false && previewUnmerged.ahead === 1 && previewUnmerged.head === unmergedHead, previewUnmerged)
+const previewMain = unwrap(await callApi(delHandler, 'branchDeletePreview', { sessionId: SESSION, name: 'main' })).branch
+check('preview: main is current and protected', previewMain.protected === true && previewMain.current === true, previewMain)
+const previewWt = unwrap(await callApi(delHandler, 'branchDeletePreview', { sessionId: SESSION, name: 'wt-branch' })).branch
+check('preview: worktree branch is checked out', previewWt.checkedOut === true && previewWt.worktrees.length > 0, previewWt)
+const missingPreview = await callApi(delHandler, 'branchDeletePreview', { sessionId: SESSION, name: 'no-such-branch' })
+check('preview: unknown branch is refused', missingPreview.status === 404 && missingPreview.body.error.code === 'unknown-branch', missingPreview.body)
+
+const delCurrent = await callApi(delHandler, 'branchDelete', { sessionId: SESSION, name: 'main', confirmed: true })
+check('delete current branch is refused', delCurrent.status === 409 && delCurrent.body.error.code === 'current-branch', delCurrent.body)
+const delWt = await callApi(delHandler, 'branchDelete', { sessionId: SESSION, name: 'wt-branch', confirmed: true, force: true })
+check('delete branch checked out in a worktree is refused with branch-in-worktree',
+  delWt.status === 409 && delWt.body.error.code === 'branch-in-worktree' && Array.isArray(delWt.body.error.details?.worktrees), delWt.body)
+const delUnmerged = await callApi(delHandler, 'branchDelete', { sessionId: SESSION, name: 'unmerged-branch', confirmed: true })
+check('safe delete refuses unmerged branch with its ahead count',
+  delUnmerged.status === 409 && delUnmerged.body.error.code === 'branch-not-merged' && delUnmerged.body.error.details?.unmergedCount === 1, delUnmerged.body)
+const delForceUnconfirmed = await callApi(delHandler, 'branchDelete', { sessionId: SESSION, name: 'unmerged-branch', force: true })
+check('forced delete without confirmation is refused', delForceUnconfirmed.status === 409 && delForceUnconfirmed.body.error.code === 'branch-not-merged', delForceUnconfirmed.body)
+
+git(delRepo, 'switch', '-qc', 'stay-branch')
+const delProtected = await callApi(delHandler, 'branchDelete', { sessionId: SESSION, name: 'main', confirmed: true })
+check('protected branch needs allowProtected', delProtected.status === 409 && delProtected.body.error.code === 'protected-branch', delProtected.body)
+git(delRepo, 'branch', 'master', 'main')
+const delMaster = await callApi(delHandler, 'branchDelete', { sessionId: SESSION, name: 'master', confirmed: true, allowProtected: true })
+check('protected branch deletes when allowProtected is confirmed', delMaster.status === 200, delMaster.body)
+const delMerged = unwrap(await callApi(delHandler, 'branchDelete', { sessionId: SESSION, name: 'merged-branch', confirmed: true }))
+check('merged branch deletes safely',
+  delMerged.deleted?.name === 'merged-branch' && delMerged.deleted?.forced === false
+  && delMerged.branches.local.every((branch) => branch.name !== 'merged-branch'), delMerged.deleted)
+const delForced = unwrap(await callApi(delHandler, 'branchDelete', { sessionId: SESSION, name: 'unmerged-branch', force: true, confirmed: true }))
+check('forced delete removes the unmerged branch and keeps a backup ref',
+  delForced.deleted?.forced === true && typeof delForced.deleted?.backupRef === 'string'
+  && delForced.deleted.backupRef.startsWith('refs/dsh/backup/'), delForced.deleted)
+let backupHead = ''
+try {
+  backupHead = git(delRepo, 'rev-parse', `${delForced.deleted.backupRef}^{commit}`).trim()
+} catch {
+  backupHead = ''
+}
+check('backup ref points at the deleted branch head', backupHead === unmergedHead, backupHead)
+let auditRecord = null
+try {
+  const lines = readFileSync(join(SMOKE_DSH_HOME, 'dsh-git-dock', 'audit.jsonl'), 'utf8').trim().split('\n')
+  auditRecord = lines.map((line) => JSON.parse(line)).reverse().find((record) => record.action === 'branch.delete' && record.branch === 'unmerged-branch') ?? null
+} catch {
+  auditRecord = null
+}
+check('audit records the forced delete with its backup ref',
+  auditRecord !== null && auditRecord.result === 'forced' && auditRecord.backupRef === delForced.deleted.backupRef, auditRecord)
+try {
+  git(delRepo, 'worktree', 'remove', '--force', wtDir)
+} catch {
+  // The directory is removed with delRoot below either way.
+}
+rmSync(delRoot, { recursive: true, force: true })
+
 console.log('repository scan (recursive, cached)')
 const scanRoot = mkdtempSync(join(tmpdir(), 'dgd-scan-'))
 const outsideRepo = mkdtempSync(join(tmpdir(), 'dgd-scan-out-'))

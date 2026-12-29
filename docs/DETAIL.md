@@ -135,6 +135,22 @@ switching and creating branches.
   tags, history — as grid-aligned buttons with a single header refresh, and shows
   stash/tag entries as bordered rows with their actions underneath (message and
   short sha on top).
+- **Delete branch (in-panel flow)** — the Advanced Git **删除分支** button opens a
+  dedicated view inside the popup instead of `window.prompt`: a searchable list of
+  local branches (the current branch is shown but disabled), and a preview card for
+  the selected branch with its short HEAD, merge state and ahead count
+  (`git rev-list --left-right --count HEAD...branch`), upstream, worktree occupancy
+  (`git worktree list --porcelain`) and protection. A merged branch is deleted with
+  `git branch -d`; an unmerged branch requires ticking "I understand N unmerged
+  commits will be discarded" and uses `git branch -D` after writing a backup ref
+  `refs/dsh/backup/<stamp>/delete-<branch>`; `main`/`master` and the remote default
+  branch need a second acknowledgement (`allowProtected`). A branch checked out in
+  another worktree is refused with `branch-in-worktree`; the current branch with
+  `current-branch`; an unmerged branch without force with `branch-not-merged`
+  (carrying `head` and `unmergedCount`). Only the local branch is deleted — the
+  upstream/remote branch stays — and a successful delete shows a notice with the
+  backup ref, reloads the state and audits `branch.delete` (`ok`/`forced`).
+  `branchDeletePreview` returns the same facts for the preview card.
 - **Repository registry (A1)** — repositories are registered under
   `<DSH_HOME>/dsh-git-dock/repositories.json` (canonical real path, id, timestamps)
   and the review tab's repository menu switches the session's active repository or

@@ -1212,7 +1212,122 @@ async function renameBranchOp(ctx, body, signal) {
   })
 }
 
-/** Delete a local branch; `-D` only with explicit confirmation. */
+/** Branch names that are protected from a plain delete (they need an explicit allowProtected). */
+const PROTECTED_BRANCH_NAMES = new Set(['main', 'master'])
+
+/** Whether `name` is a protected branch: main/master, or the remote default branch. */
+async function isProtectedBranchName(repoRoot, name, signal) {
+  if (PROTECTED_BRANCH_NAMES.has(name)) return true
+  try {
+    const raw = (await gitText(repoRoot, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'], { signal })).trim()
+    const short = raw.replace(/^[^/]+\//, '')
+    if (short !== '' && short === name) return true
+  } catch {
+    // No origin/HEAD: only the built-in names count.
+  }
+  return false
+}
+
+/** Paths of worktrees that currently have `branch` checked out. */
+async function branchWorktreePaths(repoRoot, branch, signal) {
+  try {
+    const raw = await gitText(repoRoot, ['worktree', 'list', '--porcelain'], { signal })
+    const wanted = `refs/heads/${branch}`
+    const paths = []
+    let currentPath = null
+    let currentBranch = null
+    const flush = () => {
+      if (currentPath !== null && currentBranch === wanted) paths.push(currentPath)
+    }
+    for (const line of raw.split('\n')) {
+      if (line.startsWith('worktree ')) {
+        flush()
+        currentPath = line.slice('worktree '.length)
+        currentBranch = null
+      } else if (line.startsWith('branch ')) {
+        currentBranch = line.slice('branch '.length)
+      }
+    }
+    flush()
+    return paths
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Facts shown before deleting one local branch: head, merge state, upstream,
+ * whether a worktree holds it, and whether its name is protected.
+ *
+ * @returns {Promise<object>} preview facts for the delete view.
+ */
+async function branchDeleteFacts(repoRoot, name, signal, branches = null) {
+  const head = (await gitText(repoRoot, ['rev-parse', '--verify', 'refs/heads/' + name], { signal })).trim()
+  const list = branches === null ? await readBranches(repoRoot, signal) : branches
+  const local = list.local.find((row) => row.name === name) ?? null
+  let currentBranch = ''
+  try {
+    currentBranch = (await gitText(repoRoot, ['symbolic-ref', '--short', 'HEAD'], { signal })).trim()
+  } catch {
+    currentBranch = ''
+  }
+  let ahead = 0
+  let behind = 0
+  if (currentBranch !== name) {
+    try {
+      const raw = (await gitText(repoRoot, ['rev-list', '--left-right', '--count', `HEAD...refs/heads/${name}`], { signal })).trim()
+      const parts = raw.split(/\s+/).map((value) => Number(value) || 0)
+      behind = parts[0] ?? 0
+      ahead = parts[1] ?? 0
+    } catch {
+      ahead = 0
+      behind = 0
+    }
+  }
+  const worktrees = await branchWorktreePaths(repoRoot, name, signal)
+  return {
+    name,
+    head,
+    shortHead: head.slice(0, 7),
+    subject: local === null ? '' : local.subject ?? '',
+    committedAt: local === null ? null : local.committedAt ?? null,
+    upstream: local === null ? null : local.upstream ?? null,
+    ahead,
+    behind,
+    merged: currentBranch !== name && ahead === 0,
+    current: currentBranch === name,
+    checkedOut: worktrees.length > 0,
+    worktrees,
+    protected: await isProtectedBranchName(repoRoot, name, signal),
+  }
+}
+
+/**
+ * Preview facts before deleting one local branch.
+ *
+ * @param {import('@deepseek-ai/cordis').Context} ctx - plugin context.
+ * @param {{ sessionId: string, name: string }} body - request body.
+ * @param {AbortSignal} [signal] - cancellation.
+ * @returns {Promise<{ branch: object }>} preview facts.
+ */
+async function branchDeletePreviewOp(ctx, body, signal) {
+  assertSafeRef(body.name)
+  const repoRoot = await resolveRepoRoot(ctx, body.sessionId, signal)
+  const name = body.name
+  const exists = await runGit(repoRoot, ['show-ref', '--verify', '--quiet', `refs/heads/${name}`], { signal }).then(() => true, () => false)
+  if (!exists) throw new ApiError('unknown-branch', `branch not found: ${name}`, 404)
+  return { branch: await branchDeleteFacts(repoRoot, name, signal) }
+}
+
+/**
+ * Delete a local branch.
+ *
+ * Safe delete by default (`git branch -d`); a forced delete needs `force` and
+ * `confirmed`, keeps a backup ref under `refs/dsh/backup/...`, and records the
+ * audit entry. The current branch, a branch checked out in another worktree,
+ * and a protected branch (main/master or the remote default) are refused with
+ * their own codes so the UI can explain what to do next.
+ */
 async function deleteBranchOp(ctx, body, signal) {
   const repoRoot = await resolveRepoRoot(ctx, body.sessionId, signal)
   return withRepoLock(repoRoot, async () => {
@@ -1223,16 +1338,59 @@ async function deleteBranchOp(ctx, body, signal) {
     if (before.branch === name) throw new ApiError('current-branch', 'cannot delete the checked-out branch', 409)
     const exists = await runGit(before.repoRoot, ['show-ref', '--verify', '--quiet', `refs/heads/${name}`], { signal }).then(() => true, () => false)
     if (!exists) throw new ApiError('unknown-branch', `branch not found: ${name}`, 404)
+
+    const facts = await branchDeleteFacts(before.repoRoot, name, signal)
+    if (facts.current) throw new ApiError('current-branch', 'cannot delete the checked-out branch', 409)
+    if (facts.checkedOut) {
+      throw new ApiError('branch-in-worktree', `the branch is checked out in a worktree: ${facts.worktrees.join(', ')}`, 409, {
+        name,
+        worktrees: facts.worktrees,
+      })
+    }
+    if (facts.protected && !(body.allowProtected === true && body.confirmed === true)) {
+      throw new ApiError('protected-branch', 'this is a protected branch; confirm explicitly to delete it', 409, {
+        name,
+        head: facts.head,
+      })
+    }
+
     const force = body.force === true && body.confirmed === true
+    const backup = force && facts.ahead > 0
+      ? await backupRef(before.repoRoot, facts.head, `delete-${name}`, signal)
+      : null
     const args = force ? ['branch', '-D', name] : ['branch', '-d', name]
     const result = await runGit(before.repoRoot, args, { signal, rawResult: true, exitCodes: [0, 1], timeoutMs: WRITE_TIMEOUT_MS })
     if (result.code !== 0) {
-      throw new ApiError('branch-not-merged', 'the branch has unmerged commits; confirm a forced delete', 409, {
-        detail: String(result.stderr ?? '').slice(0, 2_000),
-      })
+      const detail = String(result.stderr ?? '').slice(0, 2_000)
+      if (facts.ahead > 0 || /not fully merged/i.test(detail)) {
+        throw new ApiError('branch-not-merged', 'the branch has unmerged commits; confirm a forced delete', 409, {
+          name,
+          head: facts.head,
+          unmergedCount: facts.ahead,
+          detail,
+        })
+      }
+      throw new ApiError('branch-delete-failed', 'git could not delete the branch', 409, { name, detail })
     }
-    await appendAudit({ action: 'branch.delete', repoRoot: before.repoRoot, branch: name, result: force ? 'forced' : 'ok' })
-    return { repo: await readRepoState(ctx, body.sessionId, signal), branches: await readBranches(before.repoRoot, signal) }
+    await appendAudit({
+      action: 'branch.delete',
+      repoRoot: before.repoRoot,
+      branch: name,
+      target: [name],
+      result: force ? 'forced' : 'ok',
+      ...(backup === null ? {} : { backupRef: backup.ref }),
+    })
+    return {
+      repo: await readRepoState(ctx, body.sessionId, signal),
+      branches: await readBranches(before.repoRoot, signal),
+      deleted: {
+        name,
+        head: facts.head,
+        forced: force,
+        backupRef: backup === null ? null : backup.ref,
+        upstream: facts.upstream,
+      },
+    }
   })
 }
 
@@ -1682,17 +1840,38 @@ async function pruneBackupRefs(repoRoot, signal) {
   }
 }
 
+/** Record one commit under `refs/dsh/backup/<stamp>/<label>` and prune old refs. */
+async function recordBackupCommit(repoRoot, commit, label, signal) {
+  try {
+    if (typeof commit !== 'string' || commit === '') return null
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '')
+    const safeLabel = String(label ?? 'auto').replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 40)
+    const ref = `refs/dsh/backup/${stamp}/${safeLabel}`
+    await runGit(repoRoot, ['update-ref', ref, commit], { signal })
+    await pruneBackupRefs(repoRoot, signal)
+    return { ref, commit }
+  } catch {
+    return null
+  }
+}
+
 /** Record `HEAD` under `refs/dsh/backup/<stamp>/<label>` before a rewrite. */
 async function backupHead(repoRoot, label, signal) {
   try {
     const head = (await gitText(repoRoot, ['rev-parse', 'HEAD'], { signal })).trim()
     if (head === '') return null
-    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '')
-    const safeLabel = String(label ?? 'auto').replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 40)
-    const ref = `refs/dsh/backup/${stamp}/${safeLabel}`
-    await runGit(repoRoot, ['update-ref', ref, head], { signal })
-    await pruneBackupRefs(repoRoot, signal)
-    return { ref, commit: head }
+    return await recordBackupCommit(repoRoot, head, label, signal)
+  } catch {
+    return null
+  }
+}
+
+/** Record one ref's commit under `refs/dsh/backup/<stamp>/<label>` (e.g. before a forced branch delete). */
+async function backupRef(repoRoot, rev, label, signal) {
+  try {
+    const commit = (await gitText(repoRoot, ['rev-parse', '--verify', '--quiet', `${rev}^{commit}`], { signal })).trim()
+    if (commit === '') return null
+    return await recordBackupCommit(repoRoot, commit, label, signal)
   } catch {
     return null
   }
@@ -4193,9 +4372,14 @@ const API = {
     return renameBranchOp(ctx, body, signal)
   },
 
-  /** Delete a local branch (`force` requires `confirmed`). */
+  /** Delete a local branch (`force` requires `confirmed`; protected names need `allowProtected`). */
   async branchDelete(ctx, body, signal) {
     return deleteBranchOp(ctx, body, signal)
+  },
+
+  /** Facts shown before deleting one local branch (merged state, upstream, worktree, protection). */
+  async branchDeletePreview(ctx, body, signal) {
+    return branchDeletePreviewOp(ctx, body, signal)
   },
 
   /** Rebase the current branch onto another ref. */

@@ -62,7 +62,10 @@
 | `invalid-name` | 400 | 分支名不合法 | 使用合法名称 |
 | `unknown-ref` | 404 | 分支不存在 | 刷新分支列表 |
 | `current-branch` | 409 | 不能删除当前检出的分支 | 先切换分支 |
-| `branch-not-merged` | 409 | 分支有未合并提交，需要强制删除 | 确认后 force |
+| `branch-not-merged` | 409 | 分支有未合并提交，需要强制删除；`details` 含 `head`、`unmergedCount`、`detail` | 确认后带 `force: true` + `confirmed: true` |
+| `branch-in-worktree` | 409 | 分支正在另一个 worktree 中检出；`details.worktrees` 为占用路径 | 先移除或切换该 worktree |
+| `protected-branch` | 409 | 受保护分支（`main`/`master` 或远端默认分支）；`details` 含 `name`、`head` | 确认后带 `allowProtected: true` + `confirmed: true` |
+| `branch-delete-failed` | 409 | git 拒绝删除且非未合并原因；`details.detail` 为 stderr | 查看详情后处理 |
 | `rebase-conflict` | 409 | 变基因冲突停止 | 解决冲突后继续/放弃 |
 | `cherry-pick-conflict` | 409 | 拣选因冲突停止 | 解决冲突后继续/跳过/放弃 |
 | `revert-conflict` | 409 | 还原因冲突停止 | 解决冲突后继续/放弃 |

@@ -382,6 +382,24 @@ window.__ModuleLoader__.load({
         'branch.renameFrom': '原分支名',
         'branch.renameTo': '新分支名',
         'branch.delete': '删除分支',
+        'branch.deleteTitle': '删除分支',
+        'branch.deleteBack': '返回',
+        'branch.deleteSearch': '搜索分支…',
+        'branch.deleteEmpty': '没有匹配的分支',
+        'branch.deleteCurrent': '当前分支',
+        'branch.deletePreview': '删除影响',
+        'branch.deleteMerged': '已合并到当前分支',
+        'branch.deleteUnmerged': '未合并 · 领先 {n} 个提交',
+        'branch.deleteUpstream': '上游',
+        'branch.deleteUpstreamNote': '只删除本地分支，远端分支会保留。',
+        'branch.deleteWorktree': '该分支已被工作树检出，无法删除：{paths}',
+        'branch.deleteAckProtected': '我确认删除受保护分支（main/master 或远端默认分支）',
+        'branch.deleteAckUnmerged': '我明白将丢弃 {n} 个未合并提交',
+        'branch.deleteBackupNote': '强制删除前会自动备份到 refs/dsh/backup/…，可据此恢复',
+        'branch.deleteConfirm': '删除分支',
+        'branch.deleteForce': '强制删除',
+        'branch.deleteDone': '已删除分支 {name}',
+        'branch.deleteDoneForced': '已删除分支 {name}，已备份到 {ref}',
         'branch.rebase': '变基到',
         'branch.rebaseAction': '变基到分支…',
         'branch.cherryPick': '拣选提交',
@@ -772,6 +790,24 @@ window.__ModuleLoader__.load({
         'branch.renameFrom': 'Current branch',
         'branch.renameTo': 'New branch name',
         'branch.delete': 'Delete branch',
+        'branch.deleteTitle': 'Delete branch',
+        'branch.deleteBack': 'Back',
+        'branch.deleteSearch': 'Search branches…',
+        'branch.deleteEmpty': 'No matching branches',
+        'branch.deleteCurrent': 'Current branch',
+        'branch.deletePreview': 'Impact',
+        'branch.deleteMerged': 'Merged into the current branch',
+        'branch.deleteUnmerged': 'Unmerged · {n} commit(s) ahead',
+        'branch.deleteUpstream': 'Upstream',
+        'branch.deleteUpstreamNote': 'Only the local branch is deleted; the remote branch stays.',
+        'branch.deleteWorktree': 'This branch is checked out in a worktree and cannot be deleted: {paths}',
+        'branch.deleteAckProtected': 'I confirm deleting a protected branch (main/master or the remote default)',
+        'branch.deleteAckUnmerged': 'I understand {n} unmerged commit(s) will be discarded',
+        'branch.deleteBackupNote': 'A forced delete first keeps a backup ref under refs/dsh/backup/… for recovery',
+        'branch.deleteConfirm': 'Delete branch',
+        'branch.deleteForce': 'Force delete',
+        'branch.deleteDone': 'Deleted branch {name}',
+        'branch.deleteDoneForced': 'Deleted branch {name}; backup kept at {ref}',
         'branch.rebase': 'Rebase onto',
         'branch.rebaseAction': 'Rebase onto…',
         'branch.cherryPick': 'Cherry-pick commit',
@@ -1712,6 +1748,22 @@ window.__ModuleLoader__.load({
         '.gdt-scan-empty{display:flex;flex-direction:column;gap:5px;padding:16px 12px;margin:2px 0}',
         '.gdt-scan-empty-title{font-size:12.5px;font-weight:600;color:var(--dsw-alias-label-secondary)}',
         '.gdt-scan-empty-hint{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-tertiary)}',
+        '.gdt-del-search{display:flex;padding:2px 0 6px}',
+        '.gdt-del-list{display:flex;flex-direction:column;gap:2px;max-height:min(34vh,260px);overflow:auto;padding-right:2px}',
+        '.gdt-del-row{gap:8px;min-height:30px}',
+        '.gdt-del-name{flex:0 1 auto;font-size:12.5px;font-weight:500;color:var(--dsw-alias-label-primary);max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+        '.gdt-del-badge{flex:none;font-size:11px;line-height:16px;padding:1px 7px;border-radius:10px;background:color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);color:var(--dsw-alias-label-tertiary);max-width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+        '.gdt-del-badge[data-tone="current"]{color:var(--dsw-alias-link);background:color-mix(in srgb, var(--dsw-alias-link) 12%, transparent)}',
+        '.gdt-del-meta{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--dsw-alias-label-tertiary)}',
+        '.gdt-del-facts{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--dsw-alias-label-secondary)}',
+        '.gdt-del-fact{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+        '.gdt-del-fact[data-tone="ok"]{color:var(--dsw-alias-state-success-primary)}',
+        '.gdt-del-fact[data-tone="warn"]{color:var(--dsw-alias-state-warn-primary)}',
+        '.gdt-del-note{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary)}',
+        '.gdt-del-warn{font-size:11.5px;line-height:16px;color:var(--dsw-alias-state-error-primary)}',
+        '.gdt-del-check{display:flex;align-items:flex-start;gap:6px;font-size:12px;color:var(--dsw-alias-label-primary);cursor:pointer;padding:2px 0}',
+        '.gdt-del-check input{margin:2px 0 0;flex:none}',
+        '.gdt-del-preview .gct-actions{margin-top:8px}',
         '.gdt-spinner{display:inline-block;width:11px;height:11px;border:1.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:gdt-spin .7s linear infinite;flex:none}',
         '@keyframes gdt-spin{to{transform:rotate(360deg)}}',
         '@keyframes gdt-pop-in{from{opacity:0;transform:translateY(-4px) scale(.985)}to{opacity:1;transform:none}}',
@@ -1814,6 +1866,22 @@ window.__ModuleLoader__.load({
         '.gdt-scan-empty{display:flex;flex-direction:column;gap:5px;padding:16px 12px;margin:2px 0}',
         '.gdt-scan-empty-title{font-size:12.5px;font-weight:600;color:var(--dsw-alias-label-secondary)}',
         '.gdt-scan-empty-hint{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-tertiary)}',
+        '.gdt-del-search{display:flex;padding:2px 0 6px}',
+        '.gdt-del-list{display:flex;flex-direction:column;gap:2px;max-height:min(34vh,260px);overflow:auto;padding-right:2px}',
+        '.gdt-del-row{gap:8px;min-height:30px}',
+        '.gdt-del-name{flex:0 1 auto;font-size:12.5px;font-weight:500;color:var(--dsw-alias-label-primary);max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+        '.gdt-del-badge{flex:none;font-size:11px;line-height:16px;padding:1px 7px;border-radius:10px;background:color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);color:var(--dsw-alias-label-tertiary);max-width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+        '.gdt-del-badge[data-tone="current"]{color:var(--dsw-alias-link);background:color-mix(in srgb, var(--dsw-alias-link) 12%, transparent)}',
+        '.gdt-del-meta{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--dsw-alias-label-tertiary)}',
+        '.gdt-del-facts{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--dsw-alias-label-secondary)}',
+        '.gdt-del-fact{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+        '.gdt-del-fact[data-tone="ok"]{color:var(--dsw-alias-state-success-primary)}',
+        '.gdt-del-fact[data-tone="warn"]{color:var(--dsw-alias-state-warn-primary)}',
+        '.gdt-del-note{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary)}',
+        '.gdt-del-warn{font-size:11.5px;line-height:16px;color:var(--dsw-alias-state-error-primary)}',
+        '.gdt-del-check{display:flex;align-items:flex-start;gap:6px;font-size:12px;color:var(--dsw-alias-label-primary);cursor:pointer;padding:2px 0}',
+        '.gdt-del-check input{margin:2px 0 0;flex:none}',
+        '.gdt-del-preview .gct-actions{margin-top:8px}',
         '.gdt-select{height:24px;border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;padding:0 4px;max-width:180px}',
         '.gdt-split{display:flex;flex-direction:column;min-height:0;flex:1}',
         '.gdt-files{max-height:38%;overflow:auto;border-bottom:1px solid var(--dsw-alias-border-l1);padding:2px 6px 6px}',
@@ -3269,6 +3337,13 @@ window.__ModuleLoader__.load({
           document.removeEventListener('keydown', onKeyDown, true)
         }
       }, [repoMenu])
+      // Leaving the Advanced Git popup (outside press, Escape, another menu)
+      // also leaves the in-panel delete-branch view.
+      React.useEffect(() => {
+        if (repoMenu === null || repoMenu.mode !== 'advanced') {
+          setBranchDelete((previous) => (previous === null ? previous : null))
+        }
+      }, [repoMenu])
       React.useEffect(() => {
         if (modelMenu === null) return undefined
         const onPointerDown = (event) => {
@@ -3307,6 +3382,7 @@ window.__ModuleLoader__.load({
       const [compareValue, setCompareValue] = React.useState(null)
       const [branchNames, setBranchNames] = React.useState([])
       const [branchAction, setBranchAction] = React.useState(null)
+      const [branchDelete, setBranchDelete] = React.useState(null)
       const [advancedOpen, setAdvancedOpen] = React.useState(false)
       const [stashEntries, setStashEntries] = React.useState(null)
       const [tagList, setTagList] = React.useState(null)
@@ -3358,6 +3434,23 @@ window.__ModuleLoader__.load({
           cancelled = true
         }
       }, [sessionId, detailCommit, reloadTick])
+
+      // Branch names for the compare pickers (the list refreshes with the repo).
+      React.useEffect(() => {
+        if (sessionId === undefined || scope !== 'history' || compareMode !== true) return undefined
+        let cancelled = false
+        void (async () => {
+          try {
+            const value = await callApi('branches', { sessionId })
+            if (!cancelled && Array.isArray(value.local)) setBranchNames(value.local.map((branch) => branch.name))
+          } catch {
+            // Keep the previous list when the branch listing fails.
+          }
+        })()
+        return () => {
+          cancelled = true
+        }
+      }, [sessionId, scope, compareMode, reloadTick])
 
       // ── A5: one-click conflict handoff to the conversation ──────────────
       const [aiConflictBusy, setAiConflictBusy] = React.useState(false)
@@ -4372,21 +4465,100 @@ window.__ModuleLoader__.load({
         }
       }
 
-      const deleteBranchOp = async () => {
-        const name = window.prompt(t('branch.delete'), '')
-        if (name === null || name.trim() === '') return
-        if (window.confirm(`${t('branch.delete')}：${name.trim()}？`)) {
-          setBranchAction(null)
-          setActionBusy('delete')
-          try {
-            await callApi('branchDelete', { sessionId, name: name.trim(), confirmed: true })
-            reload()
-            notifyRepoChanged(sessionId)
-          } catch (thrown) {
-            setActionError({ code: thrown.code, message: thrown.message })
-          } finally {
-            setActionBusy(null)
-          }
+      /** Open the in-panel "delete branch" view and load local branches for the picker. */
+      const openBranchDeleteView = async () => {
+        setBranchAction(null)
+        setActionError(null)
+        setBranchDelete({
+          query: '',
+          branches: null,
+          selected: null,
+          preview: null,
+          previewBusy: false,
+          ackUnmerged: false,
+          ackProtected: false,
+          busy: false,
+          error: null,
+        })
+        try {
+          const value = await callApi('branches', { sessionId })
+          const local = Array.isArray(value.local) ? value.local : []
+          setBranchNames(local.map((branch) => branch.name))
+          setBranchDelete((previous) => (previous === null ? previous : { ...previous, branches: local }))
+        } catch (thrown) {
+          setBranchDelete((previous) => (previous === null ? previous : {
+            ...previous,
+            branches: [],
+            error: { code: thrown.code, message: thrown.message },
+          }))
+        }
+      }
+
+      const closeBranchDeleteView = () => setBranchDelete(null)
+
+      /** Select one branch and load its deletion facts (merge state, upstream, worktree, protection). */
+      const selectDeleteBranch = async (name) => {
+        setBranchDelete((previous) => (previous === null ? previous : {
+          ...previous,
+          selected: name,
+          preview: null,
+          previewBusy: true,
+          ackUnmerged: false,
+          ackProtected: false,
+          error: null,
+        }))
+        try {
+          const value = await callApi('branchDeletePreview', { sessionId, name })
+          setBranchDelete((previous) => (previous === null || previous.selected !== name ? previous : {
+            ...previous,
+            preview: value.branch,
+            previewBusy: false,
+          }))
+        } catch (thrown) {
+          setBranchDelete((previous) => (previous === null || previous.selected !== name ? previous : {
+            ...previous,
+            previewBusy: false,
+            error: { code: thrown.code, message: thrown.message },
+          }))
+        }
+      }
+
+      /** Delete the selected branch; forced/protected deletes need their acknowledgement checkboxes. */
+      const confirmDeleteBranch = async () => {
+        const view = branchDelete
+        if (view === null || view.busy === true || view.preview === null) return
+        const facts = view.preview
+        if (facts.current === true || facts.checkedOut === true) return
+        const needsForce = facts.ahead > 0
+        if (needsForce && view.ackUnmerged !== true) return
+        if (facts.protected === true && view.ackProtected !== true) return
+        setBranchDelete((previous) => (previous === null ? previous : { ...previous, busy: true, error: null }))
+        try {
+          const value = await callApi('branchDelete', {
+            sessionId,
+            name: facts.name,
+            confirmed: true,
+            ...(needsForce ? { force: true } : {}),
+            ...(facts.protected === true ? { allowProtected: true } : {}),
+          })
+          const deleted = value.deleted ?? { name: facts.name, forced: needsForce, backupRef: null }
+          setBranchNames(Array.isArray(value.branches?.local) ? value.branches.local.map((branch) => branch.name) : branchNames)
+          setBranchDelete(null)
+          setRepoMenu(null)
+          setNotice(
+            deleted.backupRef !== null && deleted.backupRef !== undefined
+              ? t('branch.deleteDoneForced', { name: facts.name, ref: deleted.backupRef })
+              : t('branch.deleteDone', { name: facts.name }),
+          )
+          reload()
+          notifyRepoChanged(sessionId)
+          void refreshAdvanced()
+        } catch (thrown) {
+          setBranchDelete((previous) => (previous === null ? previous : {
+            ...previous,
+            busy: false,
+            error: { code: thrown.code, message: thrown.message },
+          }))
         }
       }
 
@@ -4425,6 +4597,7 @@ window.__ModuleLoader__.load({
       }
 
       const openAdvanced = async (element) => {
+        setBranchDelete(null)
         const rect = element?.getBoundingClientRect?.()
         if (rect !== undefined && rect !== null) {
           setRepoMenu({
@@ -5641,6 +5814,122 @@ window.__ModuleLoader__.load({
             h('div', { className: 'gdt-adv-item-actions' },
               h('button', { type: 'button', className: 'gdt-btn', 'data-tone': 'danger', disabled: actionBusy !== null, onClick: () => void tagDeleteOp(tag) }, t('tag.delete'))))))
 
+      /** In-panel "delete branch" view rendered inside the Advanced Git popup. */
+      const branchDeletePanel = branchDelete === null ? null : (() => {
+        const view = branchDelete
+        const facts = view.preview
+        const query = view.query.trim().toLowerCase()
+        const currentName = repoInfo === null || repoInfo === undefined ? null : repoInfo.branch
+        const rows = (view.branches ?? []).filter((branch) => query === '' || branch.name.toLowerCase().includes(query))
+        const needsForce = facts !== null && facts.ahead > 0
+        const blocked = facts !== null && (facts.current === true || facts.checkedOut === true)
+        const canConfirm = facts !== null && blocked !== true && view.busy !== true
+          && (needsForce !== true || view.ackUnmerged === true)
+          && (facts.protected !== true || view.ackProtected === true)
+
+        const setView = (patch) => setBranchDelete((previous) => (previous === null ? previous : { ...previous, ...patch }))
+
+        const branchRow = (branch) => {
+          const isCurrent = branch.current === true || branch.name === currentName
+          return h('div', {
+            key: branch.name,
+            className: 'gdt-popup-row gdt-del-row',
+            role: 'button',
+            tabIndex: 0,
+            'data-active': view.selected === branch.name ? 'true' : 'false',
+            'data-disabled': isCurrent ? 'true' : 'false',
+            title: branch.subject ?? branch.name,
+            onClick: () => {
+              if (isCurrent !== true) void selectDeleteBranch(branch.name)
+            },
+            onKeyDown: (event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              if (isCurrent !== true) void selectDeleteBranch(branch.name)
+            },
+          },
+          h('span', { className: 'gdt-del-name' }, branch.name),
+          isCurrent ? h('span', { className: 'gdt-del-badge', 'data-tone': 'current' }, t('branch.deleteCurrent')) : null,
+          branch.upstream === undefined || branch.upstream === null || branch.upstream === ''
+            ? null
+            : h('span', { className: 'gdt-del-badge' }, branch.upstream),
+          h('span', { className: 'gdt-del-meta' }, branch.subject ?? ''))
+        }
+
+        const listBody = view.branches === null
+          ? h('div', { className: 'gdt-scan-status' }, h('span', { className: 'gdt-spinner' }), h('span', null, t('panel.loading')))
+          : rows.length === 0
+            ? h('div', { className: 'gdt-adv-empty' }, t('branch.deleteEmpty'))
+            : h('div', { className: 'gdt-del-list' }, rows.map(branchRow))
+
+        const previewBody = facts === null
+          ? (view.previewBusy === true
+            ? h('div', { className: 'gdt-scan-status' }, h('span', { className: 'gdt-spinner' }), h('span', null, t('panel.loading')))
+            : null)
+          : h('div', { className: 'gdt-adv-group gdt-del-preview' },
+            h('div', { className: 'gdt-adv-group-title' }, t('branch.deletePreview')),
+            h('div', { className: 'gdt-adv-item' },
+              h('div', { className: 'gdt-adv-item-head' },
+                h('span', { className: 'gdt-adv-item-title' }, facts.name),
+                h('span', { className: 'gdt-adv-item-meta' }, facts.shortHead)),
+              h('div', { className: 'gdt-del-facts' },
+                h('span', { className: 'gdt-del-fact', 'data-tone': facts.merged === true ? 'ok' : 'warn' },
+                  facts.merged === true ? t('branch.deleteMerged') : t('branch.deleteUnmerged', { n: facts.ahead })),
+                facts.subject === '' ? null : h('span', { className: 'gdt-del-fact' }, facts.subject),
+                facts.upstream === null
+                  ? null
+                  : h('span', { className: 'gdt-del-fact' }, t('branch.deleteUpstream') + ': ' + facts.upstream)),
+              facts.upstream === null ? null : h('div', { className: 'gdt-del-note' }, t('branch.deleteUpstreamNote')),
+              facts.checkedOut === true
+                ? h('div', { className: 'gdt-del-warn' }, t('branch.deleteWorktree', { paths: facts.worktrees.join(', ') }))
+                : null,
+              facts.protected === true
+                ? h('label', { className: 'gdt-del-check' },
+                  h('input', {
+                    type: 'checkbox',
+                    checked: view.ackProtected === true,
+                    onChange: (event) => setView({ ackProtected: event.target.checked }),
+                  }),
+                  h('span', null, t('branch.deleteAckProtected')))
+                : null,
+              needsForce === true
+                ? h('label', { className: 'gdt-del-check' },
+                  h('input', {
+                    type: 'checkbox',
+                    checked: view.ackUnmerged === true,
+                    onChange: (event) => setView({ ackUnmerged: event.target.checked }),
+                  }),
+                  h('span', null, t('branch.deleteAckUnmerged', { n: facts.ahead })))
+                : null,
+              needsForce === true ? h('div', { className: 'gdt-del-note' }, t('branch.deleteBackupNote')) : null,
+              h('div', { className: 'gct-actions' },
+                h('button', { type: 'button', className: 'gdt-btn gdt-adv-btn', onClick: closeBranchDeleteView }, t('panel.cancel')),
+                h('button', {
+                  type: 'button',
+                  className: 'gdt-btn gdt-adv-btn',
+                  'data-tone': 'danger',
+                  disabled: canConfirm !== true,
+                  onClick: () => void confirmDeleteBranch(),
+                }, view.busy === true ? t('sync.busy') : (needsForce === true ? t('branch.deleteForce') : t('branch.deleteConfirm'))))))
+
+        return h('div', { className: 'gdt-adv' },
+          h('div', { className: 'gdt-adv-head' },
+            h('span', { className: 'gdt-adv-heading' }, t('branch.deleteTitle')),
+            h('button', { type: 'button', className: 'gdt-btn', onClick: closeBranchDeleteView }, '← ', t('branch.deleteBack'))),
+          h('div', { className: 'gdt-adv-group' },
+            h('div', { className: 'gdt-del-search' },
+              h('input', {
+                className: 'gdt-input',
+                placeholder: t('branch.deleteSearch'),
+                value: view.query,
+                spellCheck: false,
+                onChange: (event) => setView({ query: event.target.value }),
+              })),
+            listBody),
+          view.error !== null ? h('div', { className: 'gdt-error', role: 'alert' }, errorText(view.error)) : null,
+          previewBody)
+      })()
+
       /** Advanced Git panel: grouped actions, then the stash and tag lists. */
       const advancedPanel = h('div', { className: 'gdt-adv' },
         h('div', { className: 'gdt-adv-head' },
@@ -5670,7 +5959,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'gdt-adv-group-title' }, t('advanced.group.branch')),
           h('div', { className: 'gdt-adv-grid gdt-adv-grid-2' },
             advButton({ key: 'rename', label: t('branch.rename'), disabled: actionBusy !== null || scope === 'branch', onClick: () => void renameBranchOp() }),
-            advButton({ key: 'delete', label: t('branch.delete'), tone: 'danger', disabled: actionBusy !== null, onClick: () => void deleteBranchOp() }),
+            advButton({ key: 'delete', label: t('branch.delete'), tone: 'danger', disabled: actionBusy !== null, onClick: () => void openBranchDeleteView() }),
             advButton({ key: 'rebase', label: t('branch.rebaseAction'), disabled: actionBusy !== null, onClick: () => void rebaseOp() }),
             advButton({ key: 'cherry-pick', label: t('branch.cherryPick'), disabled: actionBusy !== null, onClick: () => void cherryPickOp() }))),
         h('div', { className: 'gdt-adv-group' },
@@ -5742,7 +6031,7 @@ window.__ModuleLoader__.load({
               },
             }))
         : repoMenu.mode === 'advanced'
-          ? advancedPanel
+          ? (branchDelete === null ? advancedPanel : branchDeletePanel)
         : h('div', { className: 'gdt-popup-body' },
           h('div', { className: 'gdt-popup-title', title: repoMenu.file.path }, repoMenu.file.path),
           h('div', {
