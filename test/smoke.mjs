@@ -81,14 +81,28 @@ function makeContext(cwd, state) {
       llm.calls.push(options)
       const prompt = options.messages?.[0]?.content?.[0]?.text ?? ''
       let text = 'feat(core): 新增测试功能'
+      let plan = null
       if (prompt.includes('ai-merge.txt')) {
         text = JSON.stringify({ 'ai-merge.txt': 'main\nside\n' })
       } else if (prompt.includes('editor.txt')) {
         text = JSON.stringify({ 'editor.txt': 'main\nside\n' })
       } else if (llm.script.length > 0) {
-        text = llm.script.shift()
+        const next = llm.script.shift()
+        if (next !== null && typeof next === 'object') plan = next
+        else text = next
       }
       return (async function* chunks() {
+        if (plan !== null) {
+          if (typeof plan.reasoning === 'string' && plan.reasoning !== '') {
+            yield { type: 'reasoning-delta', index: 0, text: plan.reasoning }
+          }
+          if (typeof plan.text === 'string' && plan.text !== '') {
+            yield { type: 'text-delta', index: 0, text: plan.text }
+          }
+          if (plan.usage !== undefined) yield { type: 'usage', usage: plan.usage }
+          yield { type: 'finish', reason: plan.reason ?? { kind: 'stop' } }
+          return
+        }
         yield { type: 'text-delta', index: 0, text }
         yield { type: 'finish', reason: { kind: 'stop' } }
       })()
@@ -645,6 +659,81 @@ convCtx.llm.script.push(longBody)
 const trimmedBody = unwrap(await callApi(convHandler, 'commitMessage', { sessionId: SESSION }))
 check('an over-long body is trimmed to the total limit', trimmedBody.message.length <= 500, trimmedBody.message.length)
 check('trimming keeps the subject line', trimmedBody.message.startsWith('feat(auth): 新增登录校验'), trimmedBody.message)
+
+console.log('commit message output budget')
+const draftDir = mkdtempSync(join(tmpdir(), 'dgd-draft-'))
+execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: draftDir })
+git(draftDir, 'config', 'user.email', 'draft@test.local')
+git(draftDir, 'config', 'user.name', 'draft')
+writeFileSync(join(draftDir, 'draft.txt'), 'base\n')
+git(draftDir, 'add', 'draft.txt')
+git(draftDir, 'commit', '-qm', 'base')
+appendFileSync(join(draftDir, 'draft.txt'), 'staged change\n')
+git(draftDir, 'add', 'draft.txt')
+const draftCtx = makeContext(draftDir, { running: false })
+plugin.apply(draftCtx.ctx)
+const draftHandler = draftCtx.handlers.get(route)
+const draftCalls = () => draftCtx.llm.calls.length
+
+const firstDraft = unwrap(await callApi(draftHandler, 'commitMessage', { sessionId: SESSION }))
+check('a draft asks for a larger output budget', draftCtx.llm.calls[0].maxTokens === 2048, draftCtx.llm.calls[0].maxTokens)
+check('a normal draft still returns the model text', firstDraft.message === 'feat(core): 新增测试功能', firstDraft.message)
+
+// Simulate a reasoning model spending the whole budget on hidden thinking.
+draftCtx.llm.script.push({
+  text: '',
+  reasoning: 'thinking about the diff',
+  reason: { kind: 'max-tokens', maxTokens: 2048 },
+  usage: { inputTokens: 900, outputTokens: 2048, reasoningTokens: 2048 },
+})
+draftCtx.llm.script.push({ text: 'feat(core): 重试后生成提交信息', reason: { kind: 'stop' } })
+const beforeRetry = draftCalls()
+const retried = unwrap(await callApi(draftHandler, 'commitMessage', { sessionId: SESSION }))
+check('an empty draft is retried with a larger budget', draftCalls() - beforeRetry === 2 && draftCtx.llm.calls[beforeRetry].maxTokens === 2048 && draftCtx.llm.calls[beforeRetry + 1].maxTokens === 4096, draftCtx.llm.calls.slice(beforeRetry).map((call) => call.maxTokens))
+check('the retried draft is used', retried.message === 'feat(core): 重试后生成提交信息', retried.message)
+
+draftCtx.llm.script.push({
+  text: '',
+  reasoning: 'still thinking',
+  reason: { kind: 'max-tokens', maxTokens: 2048 },
+  usage: { inputTokens: 900, outputTokens: 2048, reasoningTokens: 2048 },
+})
+draftCtx.llm.script.push({
+  text: '',
+  reasoning: 'still thinking after the retry',
+  reason: { kind: 'max-tokens', maxTokens: 4096 },
+  usage: { inputTokens: 900, outputTokens: 4096, reasoningTokens: 4096 },
+})
+const emptyBoth = await callApi(draftHandler, 'commitMessage', { sessionId: SESSION })
+check('a model that only reasons reports no visible text', emptyBoth.status === 502 && emptyBoth.body.error.code === 'llm-empty-response', emptyBoth.body)
+check('the empty-response error carries finish and usage facts', emptyBoth.body.error.details?.finish === 'max-tokens' && emptyBoth.body.error.details?.maxTokens === 4096 && emptyBoth.body.error.details?.usage?.reasoningTokens === 4096, emptyBoth.body.error.details)
+check('the empty-response message names the budget', /no visible text/.test(emptyBoth.body.error.message) && /4096/.test(emptyBoth.body.error.message), emptyBoth.body.error.message)
+
+draftCtx.llm.script.push({ text: 'feat(core): 被截断', reason: { kind: 'max-tokens', maxTokens: 2048 } })
+draftCtx.llm.script.push({ text: 'feat(core): 重试后完整提交信息', reason: { kind: 'stop' } })
+const beforeTruncated = draftCalls()
+const recovered = unwrap(await callApi(draftHandler, 'commitMessage', { sessionId: SESSION }))
+check('a truncated draft is retried with the larger budget', draftCalls() - beforeTruncated === 2 && draftCtx.llm.calls[beforeTruncated + 1].maxTokens === 4096, draftCtx.llm.calls.slice(beforeTruncated).map((call) => call.maxTokens))
+check('the retried draft replaces the truncated text', recovered.message === 'feat(core): 重试后完整提交信息', recovered.message)
+
+draftCtx.llm.script.push({ text: '', reason: { kind: 'error', failure: { message: 'upstream error: temperature unsupported', code: 'BAD_REQUEST' } } })
+const providerError = await callApi(draftHandler, 'commitMessage', { sessionId: SESSION })
+check('a provider failure keeps the llm-failed code', providerError.status === 502 && providerError.body.error.code === 'llm-failed', providerError.body)
+check('a provider failure keeps the provider message', /temperature unsupported/.test(providerError.body.error.message), providerError.body.error.message)
+check('a provider failure carries the finish reason', providerError.body.error.details?.finish === 'error', providerError.body.error.details)
+
+draftCtx.llm.script.push({ text: 'update stuff', reason: { kind: 'stop' } })
+draftCtx.llm.script.push({ text: 'feat: 缺少模块范围', reason: { kind: 'max-tokens', maxTokens: 4096 } })
+const stillTruncated = await callApi(draftHandler, 'commitMessage', { sessionId: SESSION })
+check('a message still cut off after one correction is reported', stillTruncated.status === 502 && stillTruncated.body.error.code === 'llm-truncated', stillTruncated.body)
+check('the truncation error names the output cap', /4096/.test(stillTruncated.body.error.message), stillTruncated.body.error.message)
+
+const draftAudit = readFileSync(join(SMOKE_DSH_HOME, 'dsh-git-dock', 'audit.jsonl'), 'utf8')
+  .trim().split('\n').map((line) => JSON.parse(line)).filter((entry) => entry.action === 'commit.draft')
+check('draft outcomes are audited with finish and usage', draftAudit.some((entry) => entry.result === 'llm-empty-response' && entry.details?.finish === 'max-tokens' && entry.details?.usage?.reasoningTokens === 4096), draftAudit)
+check('truncated drafts are audited', draftAudit.some((entry) => entry.result === 'llm-truncated' && entry.details?.maxTokens === 4096), draftAudit)
+check('successful drafts are audited', draftAudit.some((entry) => entry.result === 'ok' && entry.details?.finish === 'stop'), draftAudit.filter((entry) => entry.result === 'ok'))
+rmSync(draftDir, { recursive: true, force: true })
 
 console.log('commit convention config')
 const defaultConv = unwrap(await callApi(handler, 'convention', { sessionId: SESSION }))

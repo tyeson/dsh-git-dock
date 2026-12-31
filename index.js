@@ -2567,6 +2567,16 @@ const DEFAULT_COMMIT_CONVENTION = Object.freeze({
   vague: ['update', 'fix bugs', 'fix bug', 'bugfix', 'misc changes', 'misc', 'cleanup', 'changes'],
 })
 
+/**
+ * Output budgets for one commit-message draft. Reasoning models spend part of
+ * the budget on hidden thinking before any text is emitted, so the old 300
+ * could end with no visible message at all; 2048 leaves room for thinking plus
+ * a convention-compliant subject and body. An empty or cut-off draft is retried
+ * once with the larger budget.
+ */
+const COMMIT_MESSAGE_MAX_TOKENS = 2048
+const COMMIT_MESSAGE_RETRY_MAX_TOKENS = 4096
+
 /** Files that may declare the repository's commit-message convention. */
 const CONVENTION_FILES = [
   'commitlint.config.js',
@@ -3414,25 +3424,72 @@ function validateCommitMessage(message, profile) {
   return { ok: problems.length === 0, problems }
 }
 
-/** One streamed model call producing the cleaned message. */
-async function streamCommitMessage(llm, route, system, prompt, signal, sessionId, reasoningEffort) {
+/** Keep the numeric token counts of one usage chunk for diagnostics. */
+function pickUsage(usage) {
+  if (usage === null || usage === undefined || typeof usage !== 'object') return null
+  const picked = {}
+  for (const key of ['inputTokens', 'outputTokens', 'totalTokens', 'cacheReadTokens', 'cacheWriteTokens', 'reasoningTokens']) {
+    if (typeof usage[key] === 'number' && Number.isFinite(usage[key])) picked[key] = usage[key]
+  }
+  return Object.keys(picked).length === 0 ? null : picked
+}
+
+/**
+ * Stream one commit-message request and return the cleaned text plus the
+ * finish reason and token counts. `truncated` marks a draft cut off by the
+ * output cap (reasoning tokens count toward that cap on most providers).
+ *
+ * @param {object} llm - the LLM service.
+ * @param {{provider: string, model: string}} route - resolved model route.
+ * @param {string} system - system prompt.
+ * @param {string} prompt - user prompt.
+ * @param {AbortSignal} signal - cancellation.
+ * @param {string} sessionId - session identity.
+ * @param {string|null} reasoningEffort - chosen effort, or null.
+ * @param {number} maxTokens - output budget for this request.
+ * @returns {Promise<{message: string, finishKind: string, truncated: boolean, maxTokens: number, usage: object|null}>} draft facts.
+ */
+async function streamCommitMessage(llm, route, system, prompt, signal, sessionId, reasoningEffort, maxTokens) {
   let output = ''
+  let finishKind = null
+  let usage = null
   const stream = llm.stream({
     provider: route.provider,
     model: route.model,
     ...(typeof reasoningEffort === 'string' && reasoningEffort !== '' ? { reasoningEffort } : {}),
     system,
     messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }],
-    maxTokens: 300,
+    maxTokens,
     temperature: 0.2,
     signal,
     sessionId,
   })
-  for await (const chunk of stream) {
-    if (chunk.type === 'text-delta') output += chunk.text
-    else if (chunk.type === 'finish' && chunk.reason.kind === 'error') {
-      throw new ApiError('llm-failed', chunk.reason.failure?.message ?? 'model request failed', 502)
+  try {
+    for await (const chunk of stream) {
+      if (chunk.type === 'text-delta') output += chunk.text
+      else if (chunk.type === 'usage') {
+        const picked = pickUsage(chunk.usage)
+        if (picked !== null) usage = picked
+      } else if (chunk.type === 'finish') {
+        finishKind = chunk.reason?.kind ?? 'unknown'
+        if (finishKind === 'error' || finishKind === 'aborted') {
+          const failure = chunk.reason?.failure
+          throw new ApiError(
+            'llm-failed',
+            failure?.message ?? (finishKind === 'aborted' ? 'model request was aborted' : 'model request failed'),
+            502,
+            { finish: finishKind, maxTokens, ...(usage === null ? {} : { usage }) },
+          )
+        }
+      }
     }
+  } catch (error) {
+    if (error instanceof ApiError) throw error
+    throw new ApiError('llm-failed', error instanceof Error && error.message !== '' ? error.message : String(error), 502, {
+      finish: finishKind ?? 'exception',
+      maxTokens,
+      ...(usage === null ? {} : { usage }),
+    })
   }
   const raw = output
     .replace(/^```[a-z]*\s*/i, '')
@@ -3447,7 +3504,13 @@ async function streamCommitMessage(llm, route, system, prompt, signal, sessionId
   while (compact.length > 0 && compact[compact.length - 1] === '') compact.pop()
   let message = compact.join('\n').trim()
   if (!message.includes('\n')) message = message.replace(/^["'`]|["'`]$/g, '')
-  return message
+  return {
+    message,
+    finishKind: finishKind ?? 'unknown',
+    truncated: finishKind === 'max-tokens',
+    maxTokens,
+    usage,
+  }
 }
 
 /**
@@ -3566,14 +3629,85 @@ async function suggestCommitMessage(ctx, body, signal) {
     '',
     `Diff:\n${diff}`,
   ].join('\n')
-  let message = await streamCommitMessage(llm, route, system, prompt, signal, body.sessionId, reasoningEffort)
-  if (message === '') throw new ApiError('llm-failed', 'the model returned an empty message', 502)
+  /** Best-effort audit of one draft outcome (finish reason and token usage included). */
+  const auditDraft = async (result, outcome, extra = {}) => {
+    await appendAudit({
+      action: 'commit.draft',
+      repoRoot: state.repoRoot,
+      branch: state.branch,
+      target: [`${route.provider}/${route.model}`],
+      result: outcome,
+      details: {
+        finish: result?.finishKind ?? null,
+        maxTokens: result?.maxTokens ?? null,
+        truncated: result?.truncated === true,
+        ...(result?.usage === null || result?.usage === undefined ? {} : { usage: result.usage }),
+        ...extra,
+      },
+    })
+  }
+
+  /**
+   * Run one draft request. An empty or cut-off draft is retried once with the
+   * larger budget (reasoning may have consumed the first one); provider errors
+   * are audited and rethrown.
+   */
+  const requestDraft = async (systemPrompt, maxTokens, stage) => {
+    try {
+      let result = await streamCommitMessage(llm, route, systemPrompt, prompt, signal, body.sessionId, reasoningEffort, maxTokens)
+      if ((result.message === '' || result.truncated) && maxTokens < COMMIT_MESSAGE_RETRY_MAX_TOKENS) {
+        result = await streamCommitMessage(llm, route, systemPrompt, prompt, signal, body.sessionId, reasoningEffort, COMMIT_MESSAGE_RETRY_MAX_TOKENS)
+      }
+      return result
+    } catch (error) {
+      await auditDraft(null, error instanceof ApiError ? error.code : 'llm-failed', {
+        stage,
+        maxTokens,
+        ...(error instanceof ApiError && error.details !== undefined ? { failure: error.details } : { message: error instanceof Error ? error.message : String(error) }),
+      })
+      throw error
+    }
+  }
+
+  /** Throw a precise coded failure for an empty or still-truncated draft. */
+  const failDraft = async (result, stage) => {
+    const detail = {
+      stage,
+      finish: result.finishKind,
+      maxTokens: result.maxTokens,
+      ...(result.usage === null ? {} : { usage: result.usage }),
+    }
+    if (result.message === '') {
+      const reasoningHint = result.finishKind === 'max-tokens' ? '; the output budget was probably consumed by reasoning' : ''
+      await auditDraft(result, 'llm-empty-response', { stage })
+      throw new ApiError(
+        'llm-empty-response',
+        `the model returned no visible text after ${result.maxTokens} output tokens (finish: ${result.finishKind}${reasoningHint})`,
+        502,
+        detail,
+      )
+    }
+    await auditDraft(result, 'llm-truncated', { stage })
+    throw new ApiError(
+      'llm-truncated',
+      `the model hit the ${result.maxTokens}-token output cap before finishing the commit message (finish: ${result.finishKind})`,
+      502,
+      detail,
+    )
+  }
+
+  let result = await requestDraft(system, COMMIT_MESSAGE_MAX_TOKENS, 'draft')
+  if (result.message === '') await failDraft(result, 'draft')
+  let message = result.message
   let check = validateCommitMessage(message, conventions)
   if (!check.ok) {
     const correction = `${system}\n\nThe previous draft "${message}" violated the conventions:\n- ${check.problems.join('\n- ')}\nReturn a corrected single-line message that satisfies every rule.`
-    message = await streamCommitMessage(llm, route, correction, prompt, signal, body.sessionId, reasoningEffort)
+    result = await requestDraft(correction, COMMIT_MESSAGE_RETRY_MAX_TOKENS, 'correction')
+    if (result.message === '') await failDraft(result, 'correction')
+    message = result.message
     check = validateCommitMessage(message, conventions)
     if (!check.ok) {
+      if (result.truncated) await failDraft(result, 'correction')
       const fallbackLines = message.split('\n')
       fallbackLines[0] = fallbackLines[0].replace(/[.。]$/, '').trim()
       if (conventions.maxLength !== null && fallbackLines[0].length > conventions.maxLength) {
@@ -3592,7 +3726,8 @@ async function suggestCommitMessage(ctx, body, signal) {
       }
     }
   }
-  if (message === '') throw new ApiError('llm-failed', 'the model returned an empty message', 502)
+  if (message === '') await failDraft(result, 'final')
+  await auditDraft(result, 'ok', { stage: 'final' })
   const summary = [
     'conventional',
     conventions.allowedTypes.slice(0, 5).join('/'),

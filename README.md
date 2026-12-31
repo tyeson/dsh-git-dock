@@ -208,9 +208,15 @@ them (missing/ill-formed scope, unknown type, non-Chinese description, vague
 wording, a non-bulleted body, over the subject or total limit, or a trailing
 period) is retried once with the specific violations; a final fallback trims the
 subject, drops trailing bullets and enforces the total cap. The model used is
-the session's currently selected model, and the message stays editable. The
-same total cap is enforced when committing, so an over-long manual message is
-refused with `message-too-long`.
+the session's currently selected model, and the message stays editable. A draft
+starts with a **2048-token output budget** (reasoning tokens count toward it);
+an empty or cap-truncated draft (`finish: max-tokens`) retries once at **4096**,
+and a model that still returns no visible text fails with `llm-empty-response`
+instead of a bare "模型生成失败" — `llm-truncated` and `llm-failed` carry the
+finish reason and token usage in `details`, and the error strip shows the
+server's reason next to the localized label. The same total cap is enforced
+when committing, so an over-long manual message is refused with
+`message-too-long`.
 
 ## Development
 

@@ -47,7 +47,18 @@ switching and creating branches.
   those rules go to the session's currently selected model; a draft that
   violates the rules is corrected once before it reaches the message box, and
   nothing is committed automatically. The total cap is also enforced when
-  committing a hand-written message.
+  committing a hand-written message. A draft starts with a **2048-token output
+  budget**; reasoning tokens count toward it (the old 300 left thinking models
+  such as LongCat-2.6-Flash-Preview with no visible text at all). A draft that
+  comes back empty, or is cut off by the cap (`finish: max-tokens`), is retried
+  once at **4096**; a draft that is still empty then fails with
+  `llm-empty-response`, and one that is still truncated after the correction
+  pass fails with `llm-truncated` — both carry `finish`, `maxTokens` and token
+  `usage` in `details`. Provider failures keep `llm-failed` (with the finish
+  reason and usage). Every draft outcome is written to the audit log as
+  `commit.draft` (`ok`, `llm-failed`, `llm-empty-response`, `llm-truncated`).
+  For `llm-*` failures the error strip keeps the localized label and appends
+  the server's reason, so 「模型生成失败」 no longer hides the real cause.
 - **Fetch / push / sync** — fetch prunes remotes, push configures the upstream
   when missing and refuses non-fast-forward updates (never force), and *sync*
   composes commit (when a message and staged changes exist) → fetch →

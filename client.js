@@ -280,6 +280,8 @@ window.__ModuleLoader__.load({
         'err.diverged': '本地与远端已分叉，无法快进',
         'err.llm-unavailable': '当前会话没有可用模型',
         'err.llm-failed': '模型生成失败',
+        'err.llm-empty-response': '模型没有返回文本',
+        'err.llm-truncated': '模型输出被截断',
         'err.detached-confirm': '签出标记需要确认',
         'err.not-staged': '没有已暂存的改动',
         'tab.title': 'Git 变更',
@@ -688,6 +690,8 @@ window.__ModuleLoader__.load({
         'err.diverged': 'Local and remote have diverged; fast-forward is impossible',
         'err.llm-unavailable': 'No model is available for this session',
         'err.llm-failed': 'The model request failed',
+        'err.llm-empty-response': 'The model returned no text',
+        'err.llm-truncated': 'The model output was cut off',
         'err.detached-confirm': 'Checking out a tag needs confirmation',
         'err.not-staged': 'No staged changes',
         'tab.title': 'Git changes',
@@ -907,13 +911,23 @@ window.__ModuleLoader__.load({
       ].filter((part) => part !== '').join(' · ')
     }
 
-    /** Localized error text for one failure. */
-    function errorText(error) {      if (error === null || error === undefined) return ''
+    /** Localized error text for one failure; LLM failures keep the server detail. */
+    function errorText(error) {
+      if (error === null || error === undefined) return ''
       const code = error.code
       const key = code === undefined ? '' : `err.${code}`
       const localized = key === '' ? key : t(key)
-      if (localized !== key) return localized
-      return typeof error.message === 'string' && error.message !== '' ? error.message : t('err.internal')
+      const raw = typeof error.message === 'string' ? error.message.trim() : ''
+      if (localized !== key) {
+        // A localized label alone hides why an LLM call failed (for example the
+        // model spent its whole output budget on reasoning and returned no
+        // text). Keep the label and append the server's reason for LLM failures.
+        if (typeof code === 'string' && code.startsWith('llm-') && raw !== '' && raw !== localized) {
+          return `${localized}（${raw.length > 180 ? `${raw.slice(0, 180)}…` : raw}）`
+        }
+        return localized
+      }
+      return raw !== '' ? raw : t('err.internal')
     }
 
     /** Human relative time for a commit timestamp. */

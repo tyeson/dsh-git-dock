@@ -109,7 +109,9 @@
 | code | HTTP | 含义 | 处理建议 |
 |---|---|---|---|
 | `llm-unavailable` | 503 | 没有可用的模型服务/模型 | 配置模型 |
-| `llm-failed` | 502 | 模型请求失败 | 重试或换模型 |
+| `llm-failed` | 502 | 模型请求失败或异常结束；`details` 含 `finish`、`maxTokens`、`usage` | 重试或换模型 |
+| `llm-empty-response` | 502 | 模型只输出思考、没有任何可见文本（通常输出上限被 reasoning 耗尽），2048 与 4096 两次预算都没有文本；`details` 含 `finish`、`maxTokens`、`usage` | 重试；推理模型可换用更大输出预算或关闭思考 |
+| `llm-truncated` | 502 | 重试（纠正调用）后输出仍被输出上限截断；`details` 含 `finish`、`maxTokens`、`usage` | 重试、换模型或关闭思考 |
 
 ## 审计日志
 
